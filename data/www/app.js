@@ -820,6 +820,7 @@ function fillSettings() {
   $('#sNight').value = c.nightBright; $('#oNight').textContent = c.nightBright;
   $('#sFrom').value = c.sleepFrom; $('#sTo').value = c.sleepTo;
   $('#sLead').value = c.leadMin; $('#sClock').value = c.clockSecs;
+  $('#sEyes').value = c.eyeShape; $('#sMouth').checked = c.mouth;
   $('#sLed').checked = c.ledOn; $('#sBle').checked = c.bleHid;
   $('#sTz').value = c.tz; $('#sTzPick').value = TZ.some(t => t[1] === c.tz) ? c.tz : '';
   $('#sHost').value = c.host;
@@ -833,6 +834,7 @@ $('#settingsSave').addEventListener('click', ev => guarded(ev.target, async () =
   const body = {
     bright: +$('#sBright').value, nightBright: +$('#sNight').value, sleepFrom: +$('#sFrom').value, sleepTo: +$('#sTo').value,
     leadMin: +$('#sLead').value, clockSecs: +$('#sClock').value, ledOn: $('#sLed').checked, bleHid: $('#sBle').checked,
+    eyeShape: +$('#sEyes').value, mouth: $('#sMouth').checked,
     tz: $('#sTz').value.trim(), host: $('#sHost').value.trim(),
   };
   const pw = $('#sPass').value;

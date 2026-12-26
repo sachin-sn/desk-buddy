@@ -211,6 +211,8 @@ static void handleSettingsGet() {
   d["ledOn"] = gCfg.ledOn;
   d["bleHid"] = gCfg.bleHid;
   d["face"] = gCfg.face;
+  d["eyeShape"] = gCfg.eyeShape;
+  d["mouth"] = gCfg.mouth;
   {
     char ac[8];
     colorFormat(gCfg.accent, ac);
@@ -332,6 +334,7 @@ static void handleSettingsPost() {
       return sendErr(400, "weather unit must be C or F");
     if (d["wPlace"].is<const char*>() && d["wPlace"].as<String>().length() > 60) return sendErr(400, "place name is too long");
   }
+  if (d["eyeShape"].is<int>() && (d["eyeShape"].as<int>() < 0 || d["eyeShape"].as<int>() > 2)) return sendErr(400, "unknown eye shape");
   if (d["face"].is<int>() && !faceIdOk(d["face"].as<int>())) return sendErr(400, "unknown clock face");
   if (d["accent"].is<const char*>()) {
     uint32_t ac;
@@ -367,6 +370,8 @@ static void handleSettingsPost() {
   if (d["leadMin"].is<int>())     gCfg.leadMin     = (uint8_t)constrain(d["leadMin"].as<int>(), 0, 60);
   if (d["clockSecs"].is<int>())   gCfg.clockSecs   = (uint8_t)constrain(d["clockSecs"].as<int>(), 3, 120);
   if (d["ledOn"].is<bool>())      gCfg.ledOn = d["ledOn"].as<bool>();
+  if (d["eyeShape"].is<int>())    gCfg.eyeShape = (uint8_t)d["eyeShape"].as<int>();
+  if (d["mouth"].is<bool>())      gCfg.mouth = d["mouth"].as<bool>();
   bool faceChanged = false;
   if (d["face"].is<int>() && gCfg.face != d["face"].as<int>()) { gCfg.face = (uint8_t)d["face"].as<int>(); faceChanged = true; }
   if (d["accent"].is<const char*>()) { uint32_t ac; colorParse(d["accent"].as<const char*>(), ac); gCfg.accent = ac; }

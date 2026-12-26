@@ -8,6 +8,8 @@
 
 struct BuddyView {
   eyes::Mood  mood;
+  uint8_t     eyeShape;      // eyes::EyeShape
+  bool        mouth;
   const char* banner;        // short line under the eyes (ASCII), "" for none
   uint16_t    bannerColor;   // RGB565
   const char* toast;         // brief message in a pill, "" for none

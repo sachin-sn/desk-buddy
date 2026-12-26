@@ -36,6 +36,7 @@ static int       page = 0, presetIdx = 0;
 static bool      customTimer = false;            // duration was changed with the knob, so the preset name no longer applies
 static Countdown cd;
 static AlertTracker tracker;
+static uint32_t  dizzyUntil = 0;
 static Snapshot  snap;
 static uint32_t  lastActivity = 0, toastUntil = 0, brightSaveAt = 0, alertUntil = 0;
 static uint8_t   alertKind = ALERT_NONE;
@@ -340,6 +341,8 @@ static void buddyTick(uint32_t now) {
     bool macFresh = snap.mac.updatedMs && (now - snap.mac.updatedMs) < 15000;
     in.cpu = macFresh ? (int)snap.mac.cpu : -1;
     in.justTouched = (now - lastActivity) < 15000;
+    in.dizzy = (int32_t)(dizzyUntil - now) > 0;
+    in.timing = cd.state() == Countdown::RUNNING;
     in.idleMinutes = (now - lastActivity) / 60000;
     mood = eyes::chooseMood(in);
 
@@ -358,6 +361,8 @@ static void buddyTick(uint32_t now) {
 
   BuddyView v;
   v.mood = mood;
+  v.eyeShape = gCfg.eyeShape;
+  v.mouth = gCfg.mouth;
   v.banner = banner;
   v.bannerColor = bannerColor;
   v.toast = toastUntil ? toastText : "";
@@ -419,6 +424,14 @@ static void changePage(int dir) {
   shortcutsShow(layout, page);
 }
 
+// Six clicks of the knob in quick succession make the buddy dizzy for a moment.
+static void knobSpin(uint32_t now) {
+  static uint32_t start = 0;
+  static uint8_t clicks = 0;
+  if (now - start > 1200) { start = now; clicks = 0; }
+  if (++clicks >= 6) { dizzyUntil = now + 2500; clicks = 0; }
+}
+
 static void onInput(const InputEvent& ev) {
   uint32_t now = millis();
   lastActivity = now;
@@ -444,6 +457,7 @@ static void onInput(const InputEvent& ev) {
 
   switch (mode) {
     case MODE_BUDDY:
+      if (ev.type == IN_ENC_CW || ev.type == IN_ENC_CCW) knobSpin(now);
       if (ev.type == IN_ENC_CW) buddyLook(1.f, 0.f, now);
       else if (ev.type == IN_ENC_CCW) buddyLook(-1.f, 0.f, now);
       else if (ev.type == IN_TAP || ev.type == IN_BTN_SHORT) gotoMode(MODE_CLOCK);      // tap shows the clock

@@ -2,7 +2,7 @@
 
 A tiny desk companion for the **Elecrow CrowPanel 1.28" ESP32-S3 round display** (240x240, touch, rotary knob, 5 RGB LEDs).
 
-- **Buddy** - on standby it is a pair of animated eyes that blink, look around, get sleepy at night, surprised before a meeting and grumpy when your Mac is working hard.
+- **Buddy** - on standby it is an animated face (eyes and mouth) that blinks, look around, get sleepy at night, surprised before a meeting and grumpy when your Mac is working hard.
 - **Tap for the clock** - one tap shows the time, the date, the weather and your next meeting, then it goes back to being a buddy.
 - **Shortcut keys** - it is a Bluetooth keyboard: Spotlight, screenshots, lock screen, mute in Meet / Zoom / Teams, media keys, any combination you define. Buttons can also **launch apps and run automations** on your Mac through a small helper.
 - **Google Calendar** - upcoming meetings, a warning 10 minutes before and when one starts.
@@ -140,7 +140,7 @@ Needs macOS 15 or later (older versions keep the database elsewhere). Anything a
 
 Swipe left goes forward through *Buddy -> Clock -> Shortcuts -> Timer -> Agenda -> Weather -> Buddy* (Weather only appears once you have switched it on in the web editor); swipe right goes back. Any screen returns to the buddy after 45 seconds (the clock after 15). Any touch or press dismisses a meeting or timer alert.
 
-Moods: *surprised* when a meeting is less than 10 minutes away, *happy* right after a tap, *grumpy* while the Mac's CPU is at 85% or more (needs the helper), *tired* when it has been idle late in the evening, *asleep* from 23:00 to 07:00 (dimmed, LEDs off). Hours and brightness are in the web editor's Settings tab.
+Moods: *surprised* when a meeting is less than 10 minutes away, *happy* right after a tap, *grumpy* while the Mac's CPU is at 85% or more (needs the helper), *tired* when it has been idle late in the evening, *asleep* from 23:00 to 07:00 (dimmed, LEDs off), *focused* while a timer runs, *dizzy* if you spin the knob fast. When nothing is going on it sometimes winks, shows heart eyes or sticks its tongue out. The web editor's Settings tab picks the eye shape and can turn the mouth off. Hours and brightness are in the web editor's Settings tab.
 
 ### Shortcut syntax
 

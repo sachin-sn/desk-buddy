@@ -21,6 +21,8 @@ struct Settings {
   uint8_t clockSecs   = 15;      // clock screen returns to the buddy after this many seconds
   bool    ledOn       = true;    // WS2812 ring
   bool    bleHid      = true;
+  uint8_t eyeShape    = 0;       // the buddy's eyes: eyes::EyeShape
+  bool    mouth       = true;    // the buddy has a mouth
 
   uint8_t  face       = FACE_CLASSIC;    // clock face, see faceids.h
   uint32_t accent     = ACCENT_DEFAULT;  // 0xRRGGBB highlight colour of the faces

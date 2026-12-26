@@ -23,7 +23,7 @@ static void settle(Engine& e, uint32_t& now, int frames) { for (int i = 0; i < f
 
 int main(int argc, char** argv) {
   std::string dir = argc > 1 ? argv[1] : ".";
-  const char* names[] = {"normal", "happy", "tired", "angry", "surprised", "sleep"};
+  const char* names[] = {"normal", "happy", "tired", "angry", "surprised", "sleep", "focus", "dizzy", "wink", "love", "tongue"};
   for (int m = 0; m < MOOD_COUNT; m++) {
     Engine e(11);
     uint32_t now = 100; e.update(now);
@@ -44,6 +44,11 @@ int main(int argc, char** argv) {
     e.lookAt(0, 0, now, 100000); settle(e, now, 30);
     e.blink(now); now += 85; e.update(now);          // half-way through the blink
     HostCanvas c; draw(c, e, 0); save(c, dir + "/blink_mid.ppm");
+  }
+  for (int s = 1; s < EYE_SHAPE_COUNT; s++) {
+    Engine e(11); uint32_t now = 100; e.setStyle((EyeShape)s, true); e.update(now);
+    e.lookAt(0, 0, now, 100000); settle(e, now, 100);
+    HostCanvas c; draw(c, e, 0); save(c, dir + (s == 1 ? "/eyes_round.ppm" : "/eyes_square.ppm"));
   }
   printf("wrote frames to %s\n", dir.c_str());
   return 0;
