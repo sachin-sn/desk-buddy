@@ -439,6 +439,10 @@ void settingsRefresh(const Snapshot& s, uint8_t bright, bool sleeping) {
     snprintf(b, sizeof b, "%s\nBT %s  Mac %s\nCal %s\nBright %d%s",
              net,
              !n.bleOn ? "off" : n.bleConnected ? "ok" : "pair", mac, cal, bright, sleeping ? " (night)" : "");
+    if (n.bleOn && n.phoneCode[0]) {      // the code the phone remote asks for
+      size_t used = strlen(b);
+      snprintf(b + used, sizeof b - used, "\n%s", n.phoneCode);
+    }
   }
   setText(lblSet, sText, sizeof sText, b);
   lv_obj_center(lblSet);

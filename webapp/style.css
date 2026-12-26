@@ -1,0 +1,19 @@
+:root { color-scheme: dark; font-family: system-ui, sans-serif; }
+body { margin: 0; background: #0b0d10; color: #e8eaed; }
+main { max-width: 26rem; margin: 0 auto; padding: 1rem; }
+[hidden] { display: none !important; }
+h1 { font-size: 1.4rem; }
+#msg { min-height: 1.4em; color: #8c94a0; }
+#msg.bad { color: #ff8a65; }
+.card { background: #16191f; border-radius: 1rem; padding: 1rem; margin-bottom: 1rem; }
+#time { font-size: 3.5rem; text-align: center; font-variant-numeric: tabular-nums; }
+#state { text-align: center; color: #8c94a0; }
+.row { display: flex; gap: .5rem; margin-top: .75rem; }
+button, input { font: inherit; min-height: 3rem; border-radius: .75rem; border: 1px solid #2c313a; background: #202228; color: inherit; padding: 0 1rem; box-sizing: border-box; }
+button { flex: 1; cursor: pointer; }
+button:disabled { opacity: .5; }
+.primary { background: #00d1ff; border-color: #00d1ff; color: #00131a; font-weight: 600; }
+input { flex: 1; min-width: 0; }
+#connect, #code, #codeForm button, #bright, #forget { width: 100%; }
+#codeForm button { margin-top: .75rem; }
+label { display: block; margin-bottom: .5rem; }

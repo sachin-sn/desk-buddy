@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d10">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+  <title>Desk Buddy</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <h1>Desk Buddy</h1>
+    <p id="msg" role="status"></p>
+
+    <section id="connectView">
+      <button id="connect" class="primary">Connect</button>
+    </section>
+
+    <section id="codeView" hidden>
+      <form id="codeForm">
+        <label for="code">Code on the buddy's screen</label>
+        <input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKLM">
+        <button class="primary">Sign in</button>
+      </form>
+    </section>
+
+    <section id="remoteView" hidden>
+      <div class="card">
+        <div id="time">00:00</div>
+        <div id="state">idle</div>
+        <div class="row">
+          <button data-min="5">5 min</button>
+          <button data-min="15">15 min</button>
+          <button data-min="25">25 min</button>
+        </div>
+        <form id="customForm" class="row">
+          <input id="minutes" type="number" min="1" max="5999" inputmode="numeric" placeholder="Minutes" aria-label="Minutes">
+          <button>Start</button>
+        </form>
+        <div class="row">
+          <button id="toggle" class="primary">Start</button>
+          <button id="reset">Reset</button>
+        </div>
+      </div>
+      <div class="card">
+        <label for="bright">Brightness</label>
+        <input id="bright" type="range" min="10" max="255" value="200">
+      </div>
+      <button id="forget">Disconnect and forget the code</button>
+    </section>
+  </main>
+</body>
+</html>

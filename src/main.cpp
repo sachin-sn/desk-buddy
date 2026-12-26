@@ -20,6 +20,7 @@ NetStatus     gNet{};
 MacStats      gMac{};
 Agenda        gAgenda{};
 Weather       gWeather{};
+TimerStatus   gTimer{};
 
 void setup() {
   Serial.begin(115200);

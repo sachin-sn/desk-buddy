@@ -12,6 +12,7 @@ struct Settings {
   String helperHost;             // Mac helper: hostname.local or IPv4
   uint16_t helperPort = 8765;
   String apiToken;               // shared secret between this device and the Mac helper
+  String bleKey;                 // pairing code for the phone remote, shown on the settings screen
 
   uint8_t bright      = 200;     // 10..255
   uint8_t nightBright = 12;      // used while the buddy sleeps

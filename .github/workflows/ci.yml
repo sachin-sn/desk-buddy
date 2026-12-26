@@ -31,6 +31,9 @@ jobs:
         run: |
           node --test tools/backlog.test.js
           node tools/backlog.js --check
+      - name: Phone app
+        working-directory: webapp
+        run: npm test && node --check app.js && node --check sw.js
       - name: Web editor script parses
         run: node --check data/www/app.js
 

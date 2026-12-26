@@ -6,6 +6,7 @@
 #include <DNSServer.h>
 #include <esp_system.h>
 #include <time.h>
+#include "bleproto.h"
 #include "calendar.h"
 #include "helper_client.h"
 #include "hid.h"
@@ -14,6 +15,7 @@
 #include "settings.h"
 #include "state.h"
 #include "weatherfetch.h"
+#include "webble.h"
 #include "web.h"
 
 static DNSServer dns;
@@ -261,6 +263,7 @@ static void updateStatus() {
   strlcpy(s.ip, conn ? WiFi.localIP().toString().c_str()
                      : (apActive ? WiFi.softAPIP().toString().c_str() : ""), sizeof(s.ip));
   strlcpy(s.apPin, apPin, sizeof(s.apPin));
+  if (blep::codeValid(gCfg.bleKey.c_str())) blep::codeDisplay(gCfg.bleKey.c_str(), s.phoneCode);
   s.timeSynced = time(nullptr) > 1735689600;
   s.bleOn = gCfg.bleHid;
   s.bleConnected = hidConnected();
@@ -422,6 +425,7 @@ void netTask(void*) {
 
     NetCmd c;
     while (xQueueReceive(qToNet, &c, 0) == pdTRUE) handleCmd(c);
+    webbleLoop();
 
     uint32_t now = millis();
     if (now - tStatus > 1000) {

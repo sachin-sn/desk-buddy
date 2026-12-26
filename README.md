@@ -7,6 +7,7 @@ A tiny desk companion for the **Elecrow CrowPanel 1.28" ESP32-S3 round display**
 - **Shortcut keys** - it is a Bluetooth keyboard: Spotlight, screenshots, lock screen, mute in Meet / Zoom / Teams, media keys, any combination you define. Buttons can also **launch apps and run automations** on your Mac through a small helper.
 - **Google Calendar** - upcoming meetings, a warning 10 minutes before and when one starts.
 - **Timers** - presets (Focus 25, Break 5, ...) or dial any time with the knob; the LED ring shows progress, and the Mac gets a notification when it ends.
+- **Phone remote** over Bluetooth - start and stop timers and set the brightness from a web app on your phone.
 - **Web editor** at `http://buddy.local` - edit the shortcut pages, timer presets and settings from your browser; update the firmware over WiFi.
 
 Built for **macOS**. The buddy shows up as a normal Bluetooth keyboard (so shortcuts use the Command key), and the helper uses `open`, `osascript` and the Shortcuts app.
@@ -124,6 +125,19 @@ Needs macOS 15 or later (older versions keep the database elsewhere). Anything a
 **Soft off:** hold the knob for 3 seconds on any screen, or press **Turn off** in the web editor (Settings). The screen and LEDs go dark, WiFi and Bluetooth stop, and the buddy sleeps until you press the knob, then it restarts (a few seconds). A running timer keeps counting and says "FINISHED while away" if it ran out. It is not a real power switch: the board stays powered and still draws a few mA, and the web editor is unreachable until you wake it.
 
 **Hard off:** for zero draw put a small slide switch in the +5V wire between your power source (or the battery module) and J37 pin 1. Do not cut the ground wire or the data lines. See docs/POWER.md.
+
+## Phone remote (Bluetooth)
+
+A small web app in `webapp/` that starts, pauses and resets timers, sets the brightness and, if the buddy has no internet, sets its clock. It works without WiFi.
+
+1. Flash this firmware.
+2. Publish the app: **Settings -> Pages -> Source: GitHub Actions**, then **Actions -> Publish phone app -> Run workflow**. (Web Bluetooth only works on HTTPS pages, so the buddy cannot serve it itself.)
+3. Open the page in **Chrome on Android**, press **Connect** and choose *CrowPanel Buddy*. Do this inside the app; do not pair the buddy in the phone's Bluetooth settings, or the phone would treat it as a keyboard.
+4. Long-press the knob. Type the code on the last line of the screen (`ABCD-EFGH-JKLM`). The phone remembers it.
+
+iPhone browsers have no Web Bluetooth. The phone remote needs the Bluetooth keyboard switched on in Settings.
+
+**Not yet tried on hardware.** Check in this order: the Mac still connects and types with the phone connected; it still does after the phone disconnects; connecting works in either order; a shortcut that types text does not reach the phone; free memory in the Logs tab with WiFi, Mac and phone all on.
 
 ## Using it
 
