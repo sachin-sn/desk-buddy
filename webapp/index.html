@@ -28,6 +28,11 @@
       </form>
     </section>
 
+    <section id="unlockView" hidden>
+      <button id="unlock" class="primary">Unlock with fingerprint</button>
+      <button id="useCode">Use the code instead</button>
+    </section>
+
     <section id="remoteView" hidden>
       <div class="card">
         <div id="time">00:00</div>
@@ -50,7 +55,8 @@
         <label for="bright">Brightness</label>
         <input id="bright" type="range" min="10" max="255" value="200">
       </div>
-      <button id="forget">Disconnect and forget the code</button>
+      <button id="passkey">Set up fingerprint unlock</button>
+      <button id="forget">Disconnect and forget this phone</button>
     </section>
   </main>
 </body>

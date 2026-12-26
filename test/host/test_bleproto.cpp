@@ -34,6 +34,10 @@ int main() {
   CHECK(parse(auth, sizeof auth, c));
   CHECK(c.mac == auth + 1);
   CHECK(!parse(auth, 5, c));
+  const uint8_t data[3] = {OP_DATA, 7, 8};
+  CHECK(parse(data, 3, c));
+  CHECK_EQ(c.len, 2);
+  CHECK(!parse(data, 1, c));
   const uint8_t junk[1] = {99};
   CHECK(!parse(junk, 1, c));
   CHECK(!parse(junk, 0, c));

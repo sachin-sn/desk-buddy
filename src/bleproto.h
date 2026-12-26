@@ -26,8 +26,10 @@ const uint32_t MAX_TIMER_S = 99u * 3600u + 59u * 60u;
 // No 0, 1, I or O: the code is read off a small round screen and typed on a phone.
 static const char CODE_ALPHABET[] = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";    // 32 characters
 
-enum Op : uint8_t { OP_AUTH = 1, OP_TIMER_START = 2, OP_TIMER_TOGGLE = 3, OP_TIMER_RESET = 4, OP_BRIGHT = 5, OP_SET_TIME = 6 };
-enum Flag : uint8_t { F_AUTHED = 1, F_TIME_VALID = 2, F_LOCKED = 4 };
+enum Op : uint8_t { OP_AUTH = 1, OP_TIMER_START = 2, OP_TIMER_TOGGLE = 3, OP_TIMER_RESET = 4, OP_BRIGHT = 5, OP_SET_TIME = 6,
+  // Passkey messages are longer than one packet: CLEAR, then DATA pieces, then REGISTER or ASSERT.
+  OP_DATA = 7, OP_CLEAR = 8, OP_PK_REGISTER = 9, OP_PK_ASSERT = 10, OP_PK_FORGET = 11 };
+enum Flag : uint8_t { F_AUTHED = 1, F_TIME_VALID = 2, F_LOCKED = 4, F_HAS_PASSKEY = 8, F_PASSKEY_SAVED = 16 };
 
 inline bool codeValid(const char* c) {
   if (!c || strlen(c) != CODE_LEN) return false;
@@ -55,6 +57,8 @@ struct Command {
   uint8_t        op;
   uint32_t       value;      // seconds, brightness or unix time
   const uint8_t* mac;        // OP_AUTH only: MAC_LEN bytes inside the message
+  const uint8_t* data;       // OP_DATA only
+  size_t         len;
 };
 
 inline uint32_t get32(const uint8_t* p) {
@@ -70,6 +74,8 @@ inline bool parse(const uint8_t* d, size_t n, Command& c) {
   c.op = d[0];
   c.value = 0;
   c.mac = nullptr;
+  c.data = nullptr;
+  c.len = 0;
   switch (c.op) {
     case OP_AUTH:
       if (n != 1 + MAC_LEN) return false;
@@ -79,6 +85,15 @@ inline bool parse(const uint8_t* d, size_t n, Command& c) {
       if (n != 5) return false;
       c.value = get32(d + 1);
       return c.value >= 60 && c.value <= MAX_TIMER_S;
+    case OP_DATA:
+      if (n < 2 || n > MAX_MSG) return false;
+      c.data = d + 1;
+      c.len = n - 1;
+      return true;
+    case OP_CLEAR:
+    case OP_PK_REGISTER:
+    case OP_PK_ASSERT:
+    case OP_PK_FORGET:
     case OP_TIMER_TOGGLE:
     case OP_TIMER_RESET:
       return n == 1;

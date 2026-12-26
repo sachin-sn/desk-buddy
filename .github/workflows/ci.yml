@@ -10,6 +10,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: mbedTLS for the passkey test
+        run: sudo apt-get update && sudo apt-get install -y libmbedtls-dev
       - name: Build and run unit tests
         run: make -C test/host test
 

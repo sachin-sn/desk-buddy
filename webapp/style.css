@@ -14,6 +14,8 @@ button { flex: 1; cursor: pointer; }
 button:disabled { opacity: .5; }
 .primary { background: #00d1ff; border-color: #00d1ff; color: #00131a; font-weight: 600; }
 input { flex: 1; min-width: 0; }
-#connect, #code, #codeForm button, #bright, #forget { width: 100%; }
+#connect, #code, #codeForm button, #bright, #forget, #passkey, #unlock, #useCode { width: 100%; }
+#passkey, #useCode { margin: 0 0 .75rem; }
+#unlock { margin-bottom: .75rem; }
 #codeForm button { margin-top: .75rem; }
 label { display: block; margin-bottom: .5rem; }

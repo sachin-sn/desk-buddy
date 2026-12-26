@@ -11,6 +11,7 @@
 #include "bleproto.h"
 #include "log.h"
 #include "net.h"
+#include "passkey.h"
 #include "settings.h"
 #include "state.h"
 
@@ -27,6 +28,10 @@ static blep::Lockout      lockout;
 static uint8_t            nonce[blep::NONCE_LEN];
 static int                nonceConn = -1;      // who the nonce was handed to (-1 = nobody)
 static int                authedConn = -1;     // the signed-in phone (-1 = nobody)
+static uint8_t            blob[passkey::MAX_BLOB];    // a passkey message being assembled (net task only)
+static size_t             blobLen = 0;
+static int                blobConn = -1;
+static bool               passkeySaved = false;       // the last registration worked
 static uint16_t           hidden[blep::Peers::MAX];
 static int                nHidden = 0;
 
@@ -44,6 +49,8 @@ static void currentStatus(bool authed, uint8_t out[blep::STATUS_LEN]) {
   if (authed) s.flags |= blep::F_AUTHED;
   if (time(nullptr) > 1735689600) s.flags |= blep::F_TIME_VALID;
   if (lockout.locked(millis())) s.flags |= blep::F_LOCKED;
+  if (gCfg.pkKeyLen) s.flags |= blep::F_HAS_PASSKEY;
+  if (authed && passkeySaved) s.flags |= blep::F_PASSKEY_SAVED;
   s.timerState = t.state;
   s.dur = t.dur;
   s.rem = t.rem;
@@ -88,7 +95,7 @@ class StatusCb : public BLECharacteristicCallbacks {
 
 void webbleAttach(BLEServer* s) {
   server = s;
-  if (!rx) rx = xQueueCreate(8, sizeof(RxMsg));
+  if (!rx) rx = xQueueCreate(40, sizeof(RxMsg));
   BLEService* svc = s->createService(BLEP_SERVICE_UUID);
   BLECharacteristic* chal = svc->createCharacteristic(BLEP_CHALLENGE_UUID, BLECharacteristic::PROPERTY_READ);
   BLECharacteristic* cmd = svc->createCharacteristic(BLEP_COMMAND_UUID, BLECharacteristic::PROPERTY_WRITE);
@@ -148,14 +155,18 @@ void webbleShowPhones() {
   nHidden = 0;
 }
 
-static bool codeMatches(uint16_t conn, const uint8_t* mac) {
-  uint8_t n[blep::NONCE_LEN], full[32];
+static bool takeNonce(uint16_t conn, uint8_t out[blep::NONCE_LEN]) {
   portENTER_CRITICAL(&mux);
   bool mine = nonceConn == (int)conn;
-  memcpy(n, nonce, sizeof n);
+  memcpy(out, nonce, blep::NONCE_LEN);
   nonceConn = -1;                                      // one attempt per nonce
   portEXIT_CRITICAL(&mux);
-  if (!mine || !blep::codeValid(gCfg.bleKey.c_str())) return false;
+  return mine;
+}
+
+static bool codeMatches(uint16_t conn, const uint8_t* mac) {
+  uint8_t n[blep::NONCE_LEN], full[32];
+  if (!takeNonce(conn, n) || !blep::codeValid(gCfg.bleKey.c_str())) return false;
   if (mbedtls_md_hmac(mbedtls_md_info_from_type(MBEDTLS_MD_SHA256),
                       (const unsigned char*)gCfg.bleKey.c_str(), gCfg.bleKey.length(),
                       n, sizeof n, full) != 0) return false;
@@ -169,21 +180,78 @@ static void postTimer(UiMsgType type, uint32_t value) {
   xQueueSend(qToUi, &m, pdMS_TO_TICKS(50));
 }
 
-static void handle(const RxMsg& m) {
-  blep::Command c;
-  if (!blep::parse(m.data, m.len, c)) return;
+static void signedIn(uint16_t conn, bool ok, const char* how) {
+  lockout.result(ok, millis());
+  if (ok) { authedConn = conn; passkeySaved = false; logEvent("phone: signed in with %s", how); netPostToast("Phone connected"); }
+  else logEvent("phone: %s not accepted%s", how, lockout.locked(millis()) ? ", blocked for 30 s" : "");
+}
 
-  if (c.op == blep::OP_AUTH) {
-    if (lockout.locked(millis())) return;
-    bool ok = codeMatches(m.conn, c.mac);
-    lockout.result(ok, millis());
-    if (ok) { authedConn = m.conn; logEvent("phone: signed in"); netPostToast("Phone connected"); }
-    else logEvent("phone: wrong pairing code%s", lockout.locked(millis()) ? ", blocked for 30 s" : "");
+static bool passkeyMatches(uint16_t conn) {
+  uint8_t n[blep::NONCE_LEN];
+  passkey::Field f[3];                                 // authenticatorData, clientDataJSON, signature
+  if (!takeNonce(conn, n) || !gCfg.pkKeyLen || blobConn != (int)conn || !passkey::split(blob, blobLen, f, 3)) return false;
+  return passkey::verify(gCfg.pkKey, gCfg.pkKeyLen, gCfg.pkRp, gCfg.pkOrigin.c_str(), n, sizeof n, f[0], f[1], f[2]);
+}
+
+// Only a phone already signed in (with the code, or the current passkey) may set the passkey.
+static void registerPasskey(uint16_t conn) {
+  passkey::Field f[3];                                 // public key, origin, authenticatorData
+  if (blobConn != (int)conn || !passkey::split(blob, blobLen, f, 3)) return;
+  if (!passkey::keyOk(f[0].p, f[0].n) || !passkey::originOk(f[1].p, f[1].n) || f[2].n < passkey::AUTHDATA_LEN ||
+      !passkey::authDataOk(f[2].p, f[2].n, f[2].p)) {  // the RP id hash is taken from it; the flags are checked
+    logEvent("phone: passkey was not saved, the phone sent something unexpected");
     return;
   }
-  if ((int)m.conn != authedConn) return;               // everything else needs a signed-in phone
+  char origin[passkey::MAX_ORIGIN + 1];
+  memcpy(origin, f[1].p, f[1].n);
+  origin[f[1].n] = 0;
+  memcpy(gCfg.pkKey, f[0].p, f[0].n);
+  memcpy(gCfg.pkRp, f[2].p, sizeof gCfg.pkRp);
+  gCfg.pkOrigin = origin;
+  gCfg.pkKeyLen = (uint8_t)f[0].n;
+  settingsSave();
+  passkeySaved = true;
+  logEvent("phone: passkey saved");
+  netPostToast("Passkey saved");
+}
+
+// Returns true if the phone is waiting for an answer, so the status is sent even if nothing changed.
+static bool handle(const RxMsg& m) {
+  blep::Command c;
+  if (!blep::parse(m.data, m.len, c)) return false;
 
   switch (c.op) {
+    case blep::OP_AUTH:
+      if (!lockout.locked(millis())) signedIn(m.conn, codeMatches(m.conn, c.mac), "the pairing code");
+      return true;
+    case blep::OP_CLEAR:
+      blobConn = m.conn;
+      blobLen = 0;
+      passkeySaved = false;
+      return false;
+    case blep::OP_DATA:
+      if (blobConn == (int)m.conn && blobLen + c.len <= sizeof blob) {
+        memcpy(blob + blobLen, c.data, c.len);
+        blobLen += c.len;
+      }
+      return false;
+    case blep::OP_PK_ASSERT:
+      if (!lockout.locked(millis())) signedIn(m.conn, passkeyMatches(m.conn), "the passkey");
+      blobConn = -1;
+      return true;
+    default: break;
+  }
+  if ((int)m.conn != authedConn) return false;         // everything else needs a signed-in phone
+
+  switch (c.op) {
+    case blep::OP_PK_REGISTER:  registerPasskey(m.conn); blobConn = -1; break;
+    case blep::OP_PK_FORGET:
+      gCfg.pkKeyLen = 0;
+      gCfg.pkOrigin = "";
+      passkeySaved = false;
+      settingsSave();
+      logEvent("phone: passkey removed");
+      break;
     case blep::OP_TIMER_START:  postTimer(UI_TIMER_START, c.value); break;
     case blep::OP_TIMER_TOGGLE: postTimer(UI_TIMER_TOGGLE, 0); break;
     case blep::OP_TIMER_RESET:  postTimer(UI_TIMER_RESET, 0); break;
@@ -197,6 +265,7 @@ static void handle(const RxMsg& m) {
       break;
     default: break;
   }
+  return true;
 }
 
 // Sends the status when it changes. The notification goes to every connection, so it only carries the
@@ -215,7 +284,7 @@ void webbleLoop() {
   if (!rx || !chStatus) return;
   RxMsg m;
   bool got = false;
-  while (xQueueReceive(rx, &m, 0) == pdTRUE) { handle(m); got = true; }
+  while (xQueueReceive(rx, &m, 0) == pdTRUE) got = handle(m) || got;
 
   static uint32_t lastAt = 0;
   bool phone;

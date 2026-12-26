@@ -4,7 +4,7 @@ CXX      ?= g++
 CXXFLAGS ?= -std=gnu++11 -Wall -Wextra -Wno-unused-function -O1 -I../../src
 OUT      := out
 
-TESTS := test_countdown test_agenda test_keycombo test_eyes test_default_layout test_logring test_weather test_weathericon test_wifilist test_faces test_notes test_bleproto
+TESTS := test_countdown test_agenda test_keycombo test_eyes test_default_layout test_logring test_weather test_weathericon test_wifilist test_faces test_notes test_bleproto test_passkey
 
 .PHONY: all test render clean
 all: test
@@ -13,7 +13,10 @@ $(OUT):
 	mkdir -p $(OUT)
 
 $(OUT)/%: %.cpp $(wildcard ../../src/*.h) | $(OUT)
-	$(CXX) $(CXXFLAGS) -o $@ $<
+	$(CXX) $(CXXFLAGS) -o $@ $< $(LDLIBS)
+
+# needs the mbedTLS headers and library (apt install libmbedtls-dev, brew install mbedtls)
+$(OUT)/test_passkey: LDLIBS = -lmbedcrypto
 
 test: $(addprefix $(OUT)/,$(TESTS))
 	@for t in $(TESTS); do echo "== $$t"; ./$(OUT)/$$t || exit 1; done

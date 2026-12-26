@@ -13,6 +13,10 @@ struct Settings {
   uint16_t helperPort = 8765;
   String apiToken;               // shared secret between this device and the Mac helper
   String bleKey;                 // pairing code for the phone remote, shown on the settings screen
+  uint8_t pkKey[91] = {0};       // the phone's passkey (public key); pkKeyLen 0 = none registered
+  uint8_t pkKeyLen = 0;
+  uint8_t pkRp[32] = {0};        // SHA-256 of the web app's host name
+  String pkOrigin;               // the web app's address, e.g. https://name.github.io
 
   uint8_t bright      = 200;     // 10..255
   uint8_t nightBright = 12;      // used while the buddy sleeps

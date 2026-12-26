@@ -134,6 +134,7 @@ A small web app in `webapp/` that starts, pauses and resets timers, sets the bri
 2. Publish the app: **Settings -> Pages -> Source: GitHub Actions**, then **Actions -> Publish phone app -> Run workflow**. (Web Bluetooth only works on HTTPS pages, so the buddy cannot serve it itself.)
 3. Open the page in **Chrome on Android**, press **Connect** and choose *CrowPanel Buddy*. Do this inside the app; do not pair the buddy in the phone's Bluetooth settings, or the phone would treat it as a keyboard.
 4. Long-press the knob. Type the code on the last line of the screen (`ABCD-EFGH-JKLM`). The phone remembers it.
+5. Optional: press **Set up fingerprint unlock**. The phone then forgets the code and asks for your fingerprint, face or screen lock each time. The code on the screen still works, for a new or lost phone. The buddy keeps one passkey; setting up another phone replaces it.
 
 iPhone browsers have no Web Bluetooth. The phone remote needs the Bluetooth keyboard switched on in Settings.
 

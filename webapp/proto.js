@@ -5,7 +5,7 @@ export const COMMAND = '6b1d0003-5d3a-4c2e-9a57-2f4b8c1e7d90';
 export const STATUS = '6b1d0004-5d3a-4c2e-9a57-2f4b8c1e7d90';
 
 export const VERSION = 1;
-export const F_AUTHED = 1, F_TIME_VALID = 2, F_LOCKED = 4;
+export const F_AUTHED = 1, F_TIME_VALID = 2, F_LOCKED = 4, F_HAS_PASSKEY = 8, F_PASSKEY_SAVED = 16;
 export const TIMER = ['idle', 'running', 'paused', 'done'];
 
 const ALPHABET = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
@@ -31,6 +31,28 @@ export const timerReset = () => byte(4);
 export const brightness = (v) => Uint8Array.of(5, Math.min(255, Math.max(10, Math.round(v))));
 export const setTime = (unixSeconds) => u32(6, Math.floor(unixSeconds));
 
+export const passkeyForget = () => byte(11);
+export const PASSKEY_REGISTER = 9, PASSKEY_ASSERT = 10;
+
+// A passkey message as packets: clear, the data in pieces of 19 bytes, then the operation.
+// Each field is a 16 bit little endian length followed by the bytes.
+export function blobMessages(op, fields) {
+  const parts = fields.map((f) => new Uint8Array(f));
+  const blob = new Uint8Array(parts.reduce((n, p) => n + 2 + p.length, 0));
+  if (blob.length > 600) throw new Error('passkey data is too long');
+  let at = 0;
+  for (const p of parts) {
+    blob[at] = p.length & 255;
+    blob[at + 1] = p.length >> 8;
+    blob.set(p, at + 2);
+    at += 2 + p.length;
+  }
+  const out = [byte(8)];
+  for (let i = 0; i < blob.length; i += 19) out.push(Uint8Array.of(7, ...blob.subarray(i, i + 19)));
+  out.push(byte(op));
+  return out;
+}
+
 // The code itself never goes over the air: the buddy sends random bytes and gets back their HMAC.
 export async function authMessage(code, nonce) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(code),
@@ -49,6 +71,8 @@ export function decodeStatus(view) {
     authed: !!(flags & F_AUTHED),
     timeValid: !!(flags & F_TIME_VALID),
     locked: !!(flags & F_LOCKED),
+    hasPasskey: !!(flags & F_HAS_PASSKEY),
+    passkeySaved: !!(flags & F_PASSKEY_SAVED),
     timer: TIMER[view.getUint8(2)] || 'idle',
     duration: view.getUint32(3, true),
     remaining: view.getUint32(7, true),
