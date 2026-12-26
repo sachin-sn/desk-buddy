@@ -19,6 +19,41 @@ const uint8_t F_VERIFIED    = 0x04;  // fingerprint, face or screen lock was che
 
 struct Field { const uint8_t* p; size_t n; };
 
+const int    MAX_PHONES = 5;
+const size_t ID_LEN     = 16;        // a random id the web app keeps, so a phone has one entry
+
+struct Phone {
+  uint8_t id[ID_LEN];
+  uint8_t key[KEY_LEN];
+  uint8_t rp[32];                    // SHA-256 of the web app's host name
+  char    origin[MAX_ORIGIN + 1];    // the web app's address, e.g. https://name.github.io
+};
+
+// The registered phones, oldest first. All bytes, so it is saved to flash as it is.
+struct Phones {
+  uint8_t n;
+  Phone   p[MAX_PHONES];
+
+  int find(const uint8_t* id) const {
+    for (int i = 0; i < n; i++) if (memcmp(p[i].id, id, ID_LEN) == 0) return i;
+    return -1;
+  }
+  bool remove(const uint8_t* id) {
+    int i = find(id);
+    if (i < 0) return false;
+    memmove(&p[i], &p[i + 1], (size_t)(n - i - 1) * sizeof(Phone));
+    memset(&p[--n], 0, sizeof(Phone));
+    return true;
+  }
+  // Replaces the same phone's entry; when full, the oldest registration makes room.
+  void add(const Phone& ph) {
+    remove(ph.id);
+    if (n == MAX_PHONES) { uint8_t oldest[ID_LEN]; memcpy(oldest, p[0].id, ID_LEN); remove(oldest); }
+    p[n++] = ph;
+  }
+  void clear() { memset(this, 0, sizeof *this); }
+};
+
 // A blob is a row of fields, each a little endian 16 bit length followed by that many bytes.
 inline bool split(const uint8_t* d, size_t n, Field* out, int count) {
   size_t at = 0;

@@ -46,5 +46,23 @@ int main() {
   CHECK(!split(blob, sizeof blob - 1, f, 2));
   CHECK(!split(blob, sizeof blob, f, 1));                // trailing bytes
 
+  static Phones ph;
+  ph.clear();
+  Phone one = {};
+  for (int i = 1; i <= MAX_PHONES; i++) { one.id[0] = (uint8_t)i; ph.add(one); }
+  CHECK_EQ(ph.n, MAX_PHONES);
+  one.id[0] = 1;                                         // the same phone again takes no new place
+  ph.add(one);
+  CHECK_EQ(ph.n, MAX_PHONES);
+  CHECK_EQ(ph.p[0].id[0], 2);
+  one.id[0] = 9;                                         // one too many: the oldest goes
+  ph.add(one);
+  CHECK_EQ(ph.n, MAX_PHONES);
+  uint8_t gone[ID_LEN] = {2};
+  CHECK_EQ(ph.find(gone), -1);
+  CHECK(ph.remove(one.id));
+  CHECK_EQ(ph.n, MAX_PHONES - 1);
+  CHECK(!ph.remove(one.id));
+
   return finish();
 }

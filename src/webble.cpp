@@ -49,7 +49,7 @@ static void currentStatus(bool authed, uint8_t out[blep::STATUS_LEN]) {
   if (authed) s.flags |= blep::F_AUTHED;
   if (time(nullptr) > 1735689600) s.flags |= blep::F_TIME_VALID;
   if (lockout.locked(millis())) s.flags |= blep::F_LOCKED;
-  if (gCfg.pkKeyLen) s.flags |= blep::F_HAS_PASSKEY;
+  if (gCfg.phones.n) s.flags |= blep::F_HAS_PASSKEY;
   if (authed && passkeySaved) s.flags |= blep::F_PASSKEY_SAVED;
   s.timerState = t.state;
   s.dur = t.dur;
@@ -188,31 +188,45 @@ static void signedIn(uint16_t conn, bool ok, const char* how) {
 
 static bool passkeyMatches(uint16_t conn) {
   uint8_t n[blep::NONCE_LEN];
-  passkey::Field f[3];                                 // authenticatorData, clientDataJSON, signature
-  if (!takeNonce(conn, n) || !gCfg.pkKeyLen || blobConn != (int)conn || !passkey::split(blob, blobLen, f, 3)) return false;
-  return passkey::verify(gCfg.pkKey, gCfg.pkKeyLen, gCfg.pkRp, gCfg.pkOrigin.c_str(), n, sizeof n, f[0], f[1], f[2]);
+  passkey::Field f[4];                                 // phone id, authenticatorData, clientDataJSON, signature
+  if (!takeNonce(conn, n) || blobConn != (int)conn || !passkey::split(blob, blobLen, f, 4) || f[0].n != passkey::ID_LEN) return false;
+  int i = gCfg.phones.find(f[0].p);
+  if (i < 0) return false;
+  const passkey::Phone& ph = gCfg.phones.p[i];
+  return passkey::verify(ph.key, sizeof ph.key, ph.rp, ph.origin, n, sizeof n, f[1], f[2], f[3]);
 }
 
-// Only a phone already signed in (with the code, or the current passkey) may set the passkey.
+// Only a phone already signed in (with the code, or its passkey) may add one.
 static void registerPasskey(uint16_t conn) {
-  passkey::Field f[3];                                 // public key, origin, authenticatorData
-  if (blobConn != (int)conn || !passkey::split(blob, blobLen, f, 3)) return;
-  if (!passkey::keyOk(f[0].p, f[0].n) || !passkey::originOk(f[1].p, f[1].n) || f[2].n < passkey::AUTHDATA_LEN ||
-      !passkey::authDataOk(f[2].p, f[2].n, f[2].p)) {  // the RP id hash is taken from it; the flags are checked
+  passkey::Field f[4];                                 // phone id, public key, origin, authenticatorData
+  if (blobConn != (int)conn || !passkey::split(blob, blobLen, f, 4)) return;
+  if (f[0].n != passkey::ID_LEN || !passkey::keyOk(f[1].p, f[1].n) || !passkey::originOk(f[2].p, f[2].n) ||
+      f[3].n < passkey::AUTHDATA_LEN ||
+      !passkey::authDataOk(f[3].p, f[3].n, f[3].p)) {  // the RP id hash is taken from it; the flags are checked
     logEvent("phone: passkey was not saved, the phone sent something unexpected");
     return;
   }
-  char origin[passkey::MAX_ORIGIN + 1];
-  memcpy(origin, f[1].p, f[1].n);
-  origin[f[1].n] = 0;
-  memcpy(gCfg.pkKey, f[0].p, f[0].n);
-  memcpy(gCfg.pkRp, f[2].p, sizeof gCfg.pkRp);
-  gCfg.pkOrigin = origin;
-  gCfg.pkKeyLen = (uint8_t)f[0].n;
+  passkey::Phone ph = {};
+  memcpy(ph.id, f[0].p, f[0].n);
+  memcpy(ph.key, f[1].p, f[1].n);
+  memcpy(ph.origin, f[2].p, f[2].n);
+  memcpy(ph.rp, f[3].p, sizeof ph.rp);
+  gCfg.phones.add(ph);
   settingsSave();
   passkeySaved = true;
-  logEvent("phone: passkey saved");
+  logEvent("phone: passkey saved (%d of %d)", (int)gCfg.phones.n, passkey::MAX_PHONES);
   netPostToast("Passkey saved");
+}
+
+// Removes this phone's passkey, or every phone's if no id is sent.
+static void forgetPasskeys(uint16_t conn) {
+  passkey::Field f[1];
+  if (blobConn != (int)conn || !passkey::split(blob, blobLen, f, 1)) return;
+  if (f[0].n == 0) gCfg.phones.clear();
+  else if (f[0].n != passkey::ID_LEN || !gCfg.phones.remove(f[0].p)) return;
+  passkeySaved = false;
+  settingsSave();
+  logEvent("phone: passkey removed, %d left", (int)gCfg.phones.n);
 }
 
 // Returns true if the phone is waiting for an answer, so the status is sent even if nothing changed.
@@ -245,13 +259,7 @@ static bool handle(const RxMsg& m) {
 
   switch (c.op) {
     case blep::OP_PK_REGISTER:  registerPasskey(m.conn); blobConn = -1; break;
-    case blep::OP_PK_FORGET:
-      gCfg.pkKeyLen = 0;
-      gCfg.pkOrigin = "";
-      passkeySaved = false;
-      settingsSave();
-      logEvent("phone: passkey removed");
-      break;
+    case blep::OP_PK_FORGET:    forgetPasskeys(m.conn); blobConn = -1; break;
     case blep::OP_TIMER_START:  postTimer(UI_TIMER_START, c.value); break;
     case blep::OP_TIMER_TOGGLE: postTimer(UI_TIMER_TOGGLE, 0); break;
     case blep::OP_TIMER_RESET:  postTimer(UI_TIMER_RESET, 0); break;

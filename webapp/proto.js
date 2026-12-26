@@ -31,8 +31,7 @@ export const timerReset = () => byte(4);
 export const brightness = (v) => Uint8Array.of(5, Math.min(255, Math.max(10, Math.round(v))));
 export const setTime = (unixSeconds) => u32(6, Math.floor(unixSeconds));
 
-export const passkeyForget = () => byte(11);
-export const PASSKEY_REGISTER = 9, PASSKEY_ASSERT = 10;
+export const PASSKEY_REGISTER = 9, PASSKEY_ASSERT = 10, PASSKEY_FORGET = 11;
 
 // A passkey message as packets: clear, the data in pieces of 19 bytes, then the operation.
 // Each field is a 16 bit little endian length followed by the bytes.

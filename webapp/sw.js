@@ -1,5 +1,5 @@
 // Network first, so an update shows on the next visit; the saved copy is only for opening without internet.
-const CACHE = 'buddy-v2';
+const CACHE = 'buddy-v3';
 const FILES = ['./', 'index.html', 'app.js', 'proto.js', 'style.css', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))));

@@ -3,6 +3,7 @@ import * as P from './proto.js';
 const $ = (id) => document.getElementById(id);
 const STORE = 'buddy-code';
 const CRED = 'buddy-passkey';      // the passkey's id (not a secret)
+const PHONE = 'buddy-phone';        // random id, so the buddy keeps one passkey per phone
 const canPasskey = !!window.PublicKeyCredential;
 
 let device = null;
@@ -56,6 +57,11 @@ function statusWhen(until = () => true) {
 
 const readChallenge = () => gatt(() => chars.challenge.readValue()).then((v) => new Uint8Array(v.buffer));
 
+function phoneId() {
+  if (!load(PHONE)) save(PHONE, toBase64(crypto.getRandomValues(new Uint8Array(16))));
+  return fromBase64(load(PHONE));
+}
+
 async function sendAll(messages) {
   for (const m of messages) await send(m);
 }
@@ -96,7 +102,7 @@ async function unlock() {
     userVerification: 'required',
   } });
   const r = cred.response;
-  const messages = P.blobMessages(P.PASSKEY_ASSERT, [r.authenticatorData, r.clientDataJSON, r.signature]);
+  const messages = P.blobMessages(P.PASSKEY_ASSERT, [phoneId(), r.authenticatorData, r.clientDataJSON, r.signature]);
   const last = messages.pop();
   await sendAll(messages);
   const answer = statusWhen();
@@ -116,7 +122,7 @@ async function setUpPasskey() {
   } });
   const r = cred.response;
   const messages = P.blobMessages(P.PASSKEY_REGISTER, [
-    r.getPublicKey(), new TextEncoder().encode(location.origin), r.getAuthenticatorData().slice(0, 37),
+    phoneId(), r.getPublicKey(), new TextEncoder().encode(location.origin), r.getAuthenticatorData().slice(0, 37),
   ]);
   const last = messages.pop();
   await sendAll(messages);
@@ -192,11 +198,16 @@ $('customForm').addEventListener('submit', (e) => {
 $('toggle').addEventListener('click', () => send(P.timerToggle()));
 $('reset').addEventListener('click', () => send(P.timerReset()));
 $('bright').addEventListener('change', () => send(P.brightness(Number($('bright').value))));
-$('forget').addEventListener('click', async () => {
-  await send(P.passkeyForget());
+// `id` empty = every phone's passkey.
+async function forget(id) {
+  await sendAll(P.blobMessages(P.PASSKEY_FORGET, [id]));
   save(STORE, '');
   save(CRED, '');
   device?.gatt.disconnect();
+}
+$('forget').addEventListener('click', () => forget(phoneId()));
+$('forgetAll').addEventListener('click', () => {
+  if (confirm('Remove fingerprint unlock for every phone?')) forget(new Uint8Array());
 });
 const failed = (e) => say(e.name === 'NotAllowedError' ? 'Cancelled.' : `Passkey did not work: ${e.message}`, true);
 $('unlock').addEventListener('click', () => unlock().catch(failed));

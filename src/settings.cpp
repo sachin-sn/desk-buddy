@@ -46,12 +46,9 @@ void settingsLoad() {
   gCfg.helperPort  = prefs.getUShort("hport", 8765);
   gCfg.apiToken    = prefs.getString("token", "");
   gCfg.bleKey      = prefs.getString("blekey", "");
-  gCfg.pkOrigin    = prefs.getString("pkorigin", "");
-  gCfg.pkKeyLen    = (prefs.getBytesLength("pkkey") == sizeof gCfg.pkKey && prefs.getBytesLength("pkrp") == sizeof gCfg.pkRp) ? sizeof gCfg.pkKey : 0;
-  if (gCfg.pkKeyLen) {
-    prefs.getBytes("pkkey", gCfg.pkKey, sizeof gCfg.pkKey);
-    prefs.getBytes("pkrp", gCfg.pkRp, sizeof gCfg.pkRp);
-  }
+  if (prefs.getBytesLength("phones") != sizeof gCfg.phones ||
+      prefs.getBytes("phones", &gCfg.phones, sizeof gCfg.phones) != sizeof gCfg.phones ||
+      gCfg.phones.n > passkey::MAX_PHONES) gCfg.phones.clear();
   gCfg.bright      = prefs.getUChar("bright", 200);
   gCfg.nightBright = prefs.getUChar("nbright", 12);
   gCfg.sleepFrom   = prefs.getUChar("sfrom", 23);
@@ -105,15 +102,10 @@ void settingsSave() {
   prefs.putUShort("hport", gCfg.helperPort);
   prefs.putString("token", gCfg.apiToken);
   prefs.putString("blekey", gCfg.bleKey);
-  if (gCfg.pkKeyLen) {
-    prefs.putString("pkorigin", gCfg.pkOrigin);
-    prefs.putBytes("pkkey", gCfg.pkKey, gCfg.pkKeyLen);
-    prefs.putBytes("pkrp", gCfg.pkRp, sizeof gCfg.pkRp);
-  } else {
-    prefs.remove("pkorigin");
-    prefs.remove("pkkey");
-    prefs.remove("pkrp");
-  }
+  prefs.putBytes("phones", &gCfg.phones, sizeof gCfg.phones);
+  prefs.remove("pkorigin");          // the single-passkey keys of an earlier build of this branch
+  prefs.remove("pkkey");
+  prefs.remove("pkrp");
   prefs.putUChar("bright", gCfg.bright);
   prefs.putUChar("nbright", gCfg.nightBright);
   prefs.putUChar("sfrom", gCfg.sleepFrom);
