@@ -36,6 +36,11 @@ umask 077
 DIR="\${DESK_BUDDY_DIR:-$HOME/DeskBuddy}"
 FILES="${FILES.join(' ')} config.json actions.json"
 
+if (( EUID == 0 )); then
+  echo "Do not use sudo: the helper starts when you log in, so it must be installed as you. Run it again without sudo." >&2
+  exit 1
+fi
+
 if [[ "\${1:-}" == "--uninstall" ]]; then
   if [[ -f "$DIR/install-launchagent.sh" ]]; then bash "$DIR/install-launchagent.sh" --uninstall; fi
   for f in $FILES; do rm -f "$DIR/$f"; done

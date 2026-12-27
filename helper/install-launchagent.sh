@@ -12,6 +12,11 @@ PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOG="$HOME/Library/Logs/DeskBuddyHelper.log"
 DOMAIN="gui/$(id -u)"
 
+if (( EUID == 0 )); then
+  echo "Do not use sudo: the helper starts when you log in, so it must be installed as you. Run it again without sudo." >&2
+  exit 1
+fi
+
 if [[ "${1:-}" == "--uninstall" ]]; then
   launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
   rm -f "$PLIST"

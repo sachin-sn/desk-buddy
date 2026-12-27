@@ -11,7 +11,16 @@ test('the script stored for the web editor matches the helper files', () => {
   assert.equal(fs.readFileSync(B.OUT, 'utf8'), B.build(), 'run: node tools/make_helper_bundle.js');
 });
 
-test('the setup script writes a working helper, then removes it', () => {
+const isRoot = process.getuid?.() === 0;
+
+test('the setup script refuses to run as root', { skip: !isRoot && 'needs root' }, () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buddy-root-'));
+  fs.writeFileSync(path.join(dir, 'setup.sh'), B.build());
+  assert.throws(() => execFileSync('bash', [path.join(dir, 'setup.sh')], { env: { ...process.env, DESK_BUDDY_DIR: path.join(dir, 'x') }, stdio: 'pipe' }), /without sudo/);
+  assert.equal(fs.existsSync(path.join(dir, 'x')), false);
+});
+
+test('the setup script writes a working helper, then removes it', { skip: isRoot && 'needs a normal user' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'buddy-bundle-'));
   const script = path.join(dir, 'setup.sh');
   const config = JSON.stringify({ token: 'abcdef0123456789abcdef01' });

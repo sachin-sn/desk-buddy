@@ -11,6 +11,11 @@ umask 077
 DIR="${DESK_BUDDY_DIR:-$HOME/DeskBuddy}"
 FILES="buddy-helper.js link.js notifications.js com.deskbuddy.helper.plist.template install-launchagent.sh config.json actions.json"
 
+if (( EUID == 0 )); then
+  echo "Do not use sudo: the helper starts when you log in, so it must be installed as you. Run it again without sudo." >&2
+  exit 1
+fi
+
 if [[ "${1:-}" == "--uninstall" ]]; then
   if [[ -f "$DIR/install-launchagent.sh" ]]; then bash "$DIR/install-launchagent.sh" --uninstall; fi
   for f in $FILES; do rm -f "$DIR/$f"; done
@@ -730,6 +735,11 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
 LOG="$HOME/Library/Logs/DeskBuddyHelper.log"
 DOMAIN="gui/$(id -u)"
+
+if (( EUID == 0 )); then
+  echo "Do not use sudo: the helper starts when you log in, so it must be installed as you. Run it again without sudo." >&2
+  exit 1
+fi
 
 if [[ "${1:-}" == "--uninstall" ]]; then
   launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
