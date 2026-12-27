@@ -125,7 +125,7 @@
     <div class="card">
       <h2>Mac setup</h2>
       <p class="muted"><b>Work computer?</b> Get your IT team's approval first. The helper listens on the network and opens apps when the buddy asks.</p>
-      <p class="muted">Choose what the buddy may open. These files can only open apps and links, never run commands.</p>
+      <p class="muted">Choose what the buddy may open. The buddy can only open these apps and links, never run commands.</p>
       <div id="setupPick">
         <label><input type="checkbox" value="vscode=Visual Studio Code" checked> Visual Studio Code</label>
         <label><input type="checkbox" value="terminal=Terminal" checked> Terminal</label>
@@ -134,23 +134,19 @@
         <label><input type="checkbox" value="calendar=https://calendar.google.com"> Google Calendar</label>
       </div>
       <label>More, one per line<textarea id="setupMore" rows="3" placeholder="slack = Slack&#10;docs = https://docs.google.com" spellcheck="false"></textarea></label>
-      <div class="row end"><button id="setupMake">Make setup files</button></div>
+      <div class="row end"><button id="setupMake">Make setup script</button></div>
       <div id="setupOut" hidden>
-        <p class="muted">Copy <code>config.json</code> only on a WiFi you trust: it holds the key.</p>
-        <div class="row"><a id="setupCfg" class="btn" download="config.json">Download config.json</a><a id="setupAct" class="btn" download="actions.json">Download actions.json</a></div>
+        <p class="muted">The script holds the buddy's key. Download it only on a WiFi you trust, and delete it after installing.</p>
+        <div class="row"><a id="setupSh" class="btn" download="desk-buddy-setup.sh">Download setup script</a></div>
         <pre id="setupPreview" class="code"></pre>
         <h3>Install, in Terminal</h3>
         <pre class="code">brew install node
-git clone https://github.com/sachin-sn/desk-buddy.git
-cd desk-buddy/helper
-mv ~/Downloads/config.json ~/Downloads/actions.json .
-chmod 600 config.json
-node buddy-helper.js --check
-./install-launchagent.sh</pre>
-        <p class="muted">Click <b>Allow</b> if macOS asks about <code>node</code>. Then enter this Mac's address under <em>Mac helper</em> above and press Save. The helper and the buddy's firmware must come from the same version.</p>
+bash ~/Downloads/desk-buddy-setup.sh
+rm ~/Downloads/desk-buddy-setup.sh</pre>
+        <p class="muted">Click <b>Allow</b> if macOS asks about <code>node</code>. Then enter this Mac's address under <em>Mac helper</em> above and press Save. After a firmware update, make and run a new script.</p>
         <h3>Remove it</h3>
-        <pre class="code">./install-launchagent.sh --uninstall
-rm config.json actions.json</pre>
+        <pre class="code">~/DeskBuddy/install-launchagent.sh --uninstall
+rm -rf ~/DeskBuddy</pre>
       </div>
     </div>
   </section>

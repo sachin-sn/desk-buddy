@@ -457,10 +457,13 @@ $('#setupMake').addEventListener('click', ev => guarded(ev.target, async () => {
   const { ip } = await api('/api/status');
   const cfg = { token: t.token, port: +$('#helperPort').value || 8765, deviceUrl: `http://${t.host}.local`,
     statsEverySec: 10, notifyApps: [], ...(ip ? { allowFrom: [ip] } : {}) };
-  for (const [link, data] of [['#setupCfg', cfg], ['#setupAct', actions]]) {
-    URL.revokeObjectURL($(link).href);
-    $(link).href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }));
-  }
+  const res = await fetch('/helper-bundle.sh', { cache: 'no-store' });
+  if (!res.ok) return toast('The helper is missing: upload littlefs.bin again', 'bad');
+  // The quoted heredoc stops the shell expanding anything; JSON never puts the end marker on its own line.
+  const put = (name, data) => `cat > "$DIR/${name}" <<'DESKBUDDY_EOF'\n${JSON.stringify(data, null, 2)}\nDESKBUDDY_EOF\n`;
+  const script = (await res.text()).replace('\n#__BUDDY_CONFIG__\n', () => '\n' + put('config.json', cfg) + put('actions.json', actions));
+  URL.revokeObjectURL($('#setupSh').href);
+  $('#setupSh').href = URL.createObjectURL(new Blob([script], { type: 'text/x-shellscript' }));
   $('#setupPreview').textContent = '// actions.json\n' + JSON.stringify(actions, null, 2);
   $('#setupOut').hidden = false;
 }));

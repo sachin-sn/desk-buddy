@@ -94,7 +94,7 @@ node buddy-helper.js --check       # lists the actions it will allow
 ./install-launchagent.sh           # start at login, restart if it stops
 ```
 
-The editor can also make these files for you: **Calendar & Mac -> Mac setup**. On a work computer, get your IT team's approval before installing anything.
+The easiest way is from the buddy itself: **Calendar & Mac -> Mac setup** downloads one script, `desk-buddy-setup.sh`, with the helper, your config and your actions. Run `bash ~/Downloads/desk-buddy-setup.sh`, then delete it (it holds the key). It installs into `~/DeskBuddy`; only Node.js is needed. After changing files in `helper/`, run `node tools/make_helper_bundle.js`. On a work computer, get your IT team's approval before installing anything.
 
 The buddy and the helper encrypt and authenticate every message (AES-256-GCM, with a key made from the access token, which is never sent) and refuse old or repeated ones. Both need a correct clock. Add `"allowFrom": ["<buddy IP>"]` to `config.json` to answer only your buddy. Update the helper and the firmware together: older versions cannot talk to newer ones.
 
