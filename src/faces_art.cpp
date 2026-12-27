@@ -19,6 +19,7 @@ struct Picture {
   uint8_t   face = FACE_CAT;
   FaceStyle style = {0, 0, 0, 0, 0};
   int       hour = 10, min = 10;
+  char      date[12] = "";           // "Sun 27", empty until the clock is set
   int       drawn = -1;              // minute of the day that is on screen
 } pic;
 
@@ -49,6 +50,22 @@ void composeAnimal() {
   art::blitCentred(canvas, *k.minute, mp.x, mp.y);
 }
 
+// The day and date sit at the bottom, where the 6 would be, on a dark label so they read on any picture.
+void dateLabel(lv_draw_ctx_t* c, int y, int w, const char* text) {
+  lv_draw_rect_dsc_t bg;
+  lv_draw_rect_dsc_init(&bg);
+  bg.bg_color = lv_color_hex(0x17202B);
+  bg.bg_opa = LV_OPA_80;
+  bg.radius = LV_RADIUS_CIRCLE;
+  bg.border_color = lv_color_hex(0x9AA8B8);
+  bg.border_width = 1;
+  bg.border_opa = LV_OPA_50;
+  lv_area_t a;
+  a.x1 = CX - w / 2; a.x2 = a.x1 + w - 1; a.y1 = y - 10; a.y2 = y + 9;
+  lv_draw_rect(c, &bg, &a);
+  dText(c, CX, y, text, &lv_font_montserrat_14, 0xFFFFFF);
+}
+
 void animalMarks(lv_draw_ctx_t* c) {
   const uint32_t brown = 0x4A2E1C, rim = 0x9C7A58;
   lv_draw_arc_dsc_t a;
@@ -61,11 +78,13 @@ void animalMarks(lv_draw_ctx_t* c) {
     bool five = i % 5 == 0;
     bool big = five && pic.style.marks == MARKS_TICKS;
     if (five && !big) continue;
+    if (pic.date[0] && i >= 27 && i <= 33) continue;                 // the date sits there
     dLine(c, polar(CX, CY, big ? 100 : 110, i * 6.f), polar(CX, CY, 114, i * 6.f), big ? 4 : 1, brown);
   }
   if (pic.style.marks == MARKS_TICKS) return;
   const char* roman[12] = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"};
   for (int h = 1; h <= 12; h++) {
+    if (h == 6 && pic.date[0]) continue;
     Pt p = polar(CX, CY, 103, h * 30.f);
     if (pic.style.marks == MARKS_ROMAN) {
       dText(c, p.x, p.y, roman[h - 1], &lv_font_montserrat_14, brown);
@@ -75,6 +94,7 @@ void animalMarks(lv_draw_ctx_t* c) {
       dText(c, p.x, p.y, t, &lv_font_montserrat_20, brown);
     }
   }
+  if (pic.date[0]) dateLabel(c, CY + 101, 62, pic.date);
 }
 
 // ---- space: a planet in the middle, and two things in orbit for the hour and the minute
@@ -194,12 +214,12 @@ void spaceMarks(lv_draw_ctx_t* c) {
       dLine(c, polar(CX, CY, 108, i * 6.f), polar(CX, CY, 114, i * 6.f), 3, w.ink);
       continue;
     }
-    if (w.readout && i >= 27 && i <= 33) continue;
+    if ((w.readout || pic.date[0]) && i >= 27 && i <= 33) continue;
     dLine(c, polar(CX, CY, big ? 98 : 110, i * 6.f), polar(CX, CY, 114, i * 6.f), big ? 4 : 1, w.ink);
   }
   const char* roman[12] = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"};
   for (int h = 1; h <= 12 && pic.style.marks != MARKS_TICKS; h++) {
-    if (h == 6 && w.readout) continue;
+    if (h == 6 && (w.readout || pic.date[0])) continue;
     Pt p = polar(CX, CY, 93, h * 30.f);
     char t[4];
     if (pic.style.marks == MARKS_ROMAN) {
@@ -210,9 +230,17 @@ void spaceMarks(lv_draw_ctx_t* c) {
     }
   }
   if (w.readout) {
-    char t[8];
+    char t[24];
     snprintf(t, sizeof t, "%02d:%02d", pic.hour, pic.min);
-    dText(c, CX, CY + (pic.style.marks == MARKS_TICKS ? 88 : 95), t, &lv_font_montserrat_20, 0xEAF2FB);
+    int y = CY + (pic.style.marks == MARKS_TICKS ? 88 : 95);
+    if (pic.date[0]) {                                  // date and time share one label
+      snprintf(t, sizeof t, "%s %02d:%02d", pic.date, pic.hour, pic.min);
+      dateLabel(c, CY + 100, 104, t);             // low enough to clear the 5 and 7
+    } else {
+      dText(c, CX, y, t, &lv_font_montserrat_20, 0xEAF2FB);
+    }
+  } else if (pic.date[0]) {
+    dateLabel(c, CY + 95, 62, pic.date);
   }
 }
 
@@ -268,6 +296,8 @@ void villageMarks(lv_draw_ctx_t* c) {
       dText(c, p.x, p.y, t, &lv_font_montserrat_14, ink);
     }
   }
+
+  if (pic.date[0]) dateLabel(c, digital ? 176 : 187, 62, pic.date);    // above the time label
 
   char t[40];
   int w = digital ? 100 : 164, h = digital ? 30 : 20, y = digital ? 204 : 209;
@@ -338,9 +368,13 @@ void artUpdate(const ClockView& v) {
   if (!pic.img) return;
   pic.hour = s.timeValid ? s.t.tm_hour : 10;
   pic.min = s.timeValid ? s.t.tm_min : 10;
+  char date[sizeof pic.date] = "";
+  if (s.timeValid) strftime(date, sizeof date, "%a %d", &s.t);
+  bool newDate = strcmp(date, pic.date) != 0;
+  if (newDate) strcpy(pic.date, date);
   int key = pic.hour * 60 + pic.min;
   if (pic.face == FACE_SOLAR) movePlanets(s.now, pic.drawn < 0);
-  if (key == pic.drawn) return;                       // only the planets move between minutes
+  if (key == pic.drawn && !newDate) return;                       // only the planets move between minutes
   pic.drawn = key;
   if (pic.face == FACE_VILLAGE) composeVillage();
   else if (isSpace()) { composeSpace(); placeHands(); }
