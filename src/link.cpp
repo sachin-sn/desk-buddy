@@ -35,7 +35,7 @@ bool linkSeal(const char* label, JsonDocument& data, String& body) {
 bool linkOpen(const char* label, const String& body, JsonDocument& data, const char** why) {
   *why = "not an encrypted message (update the Mac helper)";
   JsonDocument env;
-  if (body.length() > 2048 || deserializeJson(env, body) || env["v"] != 1) return false;
+  if (body.length() > 2048 || deserializeJson(env, body) || env["v"].as<int>() != 1) return false;
   uint8_t nonce[linkc::NONCE_LEN + 4], enc[linkc::MAX_PLAIN + linkc::TAG_LEN], plain[linkc::MAX_PLAIN + 1];
   size_t nl = 0, cl = 0;
   if (!linkc::unb64(env["n"], nonce, sizeof nonce, &nl) || nl != linkc::NONCE_LEN ||
