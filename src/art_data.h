@@ -60,10 +60,34 @@ extern const Art art_dog_minute;
 extern const Art art_monkey_hour;
 extern const Art art_monkey_minute;
 extern const Art art_leaf;
+extern const Art art_planet_earth;
+extern const Art art_planet_moon;
+extern const Art art_planet_mars;
+extern const Art art_planet_jupiter;
+extern const Art art_planet_saturn;
+extern const Art art_planet_solar;
+extern const Art art_moon_obj;
+extern const Art art_earth_sat;
+extern const Art art_lunar_sat;
+extern const Art art_rock_moon;
+extern const Art art_phobos;
+extern const Art art_rock_mars;
+extern const Art art_io;
+extern const Art art_rock_trojan;
+extern const Art art_titan;
+extern const Art art_rock_ring;
+extern const Art art_voyager1;
+extern const Art art_voyager2;
 extern const Art art_village_sunrise;
 extern const Art art_village_day;
 extern const Art art_village_sunset;
 extern const Art art_village_night;
+extern const uint8_t art_bg_earth[171 * 3];   // colour at each distance from the middle
+extern const uint8_t art_bg_moon[171 * 3];   // colour at each distance from the middle
+extern const uint8_t art_bg_mars[171 * 3];   // colour at each distance from the middle
+extern const uint8_t art_bg_jupiter[171 * 3];   // colour at each distance from the middle
+extern const uint8_t art_bg_saturn[171 * 3];   // colour at each distance from the middle
+extern const uint8_t art_bg_solar[171 * 3];   // colour at each distance from the middle
 
 extern const uint8_t art_village_sky[240 * 30];
 

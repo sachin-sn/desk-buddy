@@ -38,7 +38,7 @@ inline bool faceHasFont(uint8_t face)  { return faceHasStyle(face, STYLE_DIGITAL
 inline FaceStyle faceStyleDefault(uint8_t face) {
   FaceStyle s;
   s.style = faceHasStyle(face, STYLE_DIGITAL) && face != FACE_VILLAGE ? STYLE_DIGITAL : STYLE_ANALOG;
-  s.marks = (face == FACE_MINIMAL || (face >= FACE_SOLAR && face <= FACE_SATURN)) ? MARKS_TICKS : MARKS_NUMBERS;
+  s.marks = face == FACE_MINIMAL ? MARKS_TICKS : MARKS_NUMBERS;
   s.font = FONT_CLASSIC;
   return s;
 }

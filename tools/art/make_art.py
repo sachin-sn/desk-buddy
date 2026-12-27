@@ -217,6 +217,147 @@ def village():
     return out, bits.tobytes()
 
 
+# ---------------------------------------------------------------- space
+SPACE_K = 120.0 / 141.0                  # sheet pixels to screen pixels: a dial on the sheet has radius 141
+SPACE = {  # name: (dial centre, planet radius on screen or 0 = see-through shape)
+    'earth': ((192, 323), 48), 'moon': ((512, 323), 47), 'mars': ((832, 323), 46),
+    'jupiter': ((192, 743), 50), 'saturn': ((512, 743), 0), 'solar': ((832, 743), 17)}
+# loose things, as boxes (x0, y0, x1, y1) in sheet pixels, and the longer side they get on screen
+CRAFT = {
+    'moon_obj': ('earth', (111, 259, 142, 288), 22), 'earth_sat': ('earth', (106, 346, 159, 387), 38),
+    'lunar_sat': ('moon', (435, 257, 478, 308), 40), 'rock_moon': ('moon', (430, 352, 466, 384), 24),
+    'phobos': ('mars', (753, 261, 782, 289), 22), 'rock_mars': ('mars', (750, 351, 784, 383), 24),
+    'io': ('jupiter', (112, 677, 145, 710), 24), 'rock_trojan': ('jupiter', (106, 771, 146, 809), 25),
+    'titan': ('saturn', (433, 681, 466, 712), 24), 'rock_ring': ('saturn', (556, 791, 589, 823), 23),
+    'voyager1': ('solar', (744, 674, 794, 750), 48), 'voyager2': ('solar', (738, 766, 830, 832), 52)}
+
+
+def dial_of(sheet, name):
+    (cx, cy), _ = SPACE[name]
+    return sheet[cy - 150:cy + 151, cx - 150:cx + 151].astype(float)
+
+
+def radial(dial):
+    """The median colour at each distance from the middle: keeps the glow and the rings, drops all else."""
+    yy, xx = np.mgrid[-150:151, -150:151]
+    d = np.rint(np.hypot(xx, yy)).astype(int)
+    return np.array([np.median(dial[d == r], axis=0) for r in range(151)])
+
+
+def smooth(prof, inner):
+    """A screen-sized profile (radius 0..170) without the thin orbit rings, flat inside `inner`."""
+    src = np.array([np.median(prof[max(0, r - 3):r + 4], axis=0) for r in range(len(prof))])
+    out = np.array([src[min(int(round(r / SPACE_K)), 136)] for r in range(171)])
+    out = np.array([out[max(0, r - 4):r + 5].mean(axis=0) for r in range(171)])
+    out[:inner] = out[inner]
+    return out
+
+
+def differs(dial, prof):
+    yy, xx = np.mgrid[-150:151, -150:151]
+    d = np.clip(np.rint(np.hypot(xx, yy)).astype(int), 0, 150)
+    return np.abs(dial - prof[d]).sum(2)
+
+
+def rgba_of(rgb, alpha, size):
+    im = Image.fromarray(np.dstack([rgb, alpha]).astype(np.uint8), 'RGBA')
+    ys, xs = np.nonzero(alpha > 40)
+    im = im.crop((xs.min(), ys.min(), xs.max() + 1, ys.max() + 1))
+    k = size / max(im.size)
+    return im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
+
+
+def craft(sheet, name):
+    dial_name, (x0, y0, x1, y1), size = CRAFT[name]
+    (cx, cy), _ = SPACE[dial_name]
+    dial = dial_of(sheet, dial_name)
+    d = differs(dial, radial(dial))[y0 - cy + 150:y1 - cy + 150, x0 - cx + 150:x1 - cx + 150]
+    t = sheet[y0:y1, x0:x1]
+    fg = (d > 45).astype(np.uint8)
+    fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+    num, lab, st, _ = cv2.connectedComponentsWithStats(fg, connectivity=8)
+    big = max(st[1:, 4])
+    keep = np.isin(lab, [i for i in range(1, num) if st[i, 4] > big * 0.12]).astype(np.uint8)
+    if not name.startswith(('voyager', 'earth_sat', 'lunar_sat')):     # moons and rocks are solid
+        cs, _ = cv2.findContours(keep, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+        cv2.drawContours(keep, cs, -1, 1, -1)
+        # cut away the orbit line that runs into them
+        keep = cv2.morphologyEx(keep, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7)))
+    if name in ('earth_sat', 'lunar_sat'):                # in front of their planet, so use the drawn outline
+        mask = np.zeros(sheet.shape[:2], np.uint8)
+        cv2.fillPoly(mask, [np.array(OVER[dial_name], np.int32)], 1)
+        keep = mask[y0:y1, x0:x1]
+    return rgba_of(t, keep * 255, size)
+
+
+# the two satellites on the sheet reach over their planet: their outlines, to paint that part back in
+OVER = {
+    'earth': [(106, 378), (126, 363), (120, 354), (132, 349), (139, 357), (152, 346), (159, 356), (142, 367), (147, 376),
+              (147, 386), (137, 384), (130, 373), (113, 388)],
+    'moon': [(444, 278), (450, 272), (457, 275), (469, 257), (478, 263), (465, 279), (472, 284), (468, 289), (472, 293),
+             (464, 296), (456, 291), (446, 308), (435, 301), (449, 285), (442, 281)]}
+
+
+def without_craft(sheet, name):
+    """The sheet with this dial's moons and satellites painted over, so no piece of one stays in the planet."""
+    (cx, cy), radius = SPACE[name]
+    dial = dial_of(sheet, name)
+    prof = radial(dial)
+    out = sheet.copy()
+    if name in OVER:
+        mask = np.zeros(sheet.shape[:2], np.uint8)
+        cv2.fillPoly(mask, [np.array(OVER[name], np.int32)], 255)
+        out = cv2.inpaint(out, cv2.dilate(mask, np.ones((3, 3), np.uint8)), 4, cv2.INPAINT_TELEA)
+    for dial_name, (x0, y0, x1, y1), _ in CRAFT.values():
+        if dial_name != name:
+            continue
+        for y in range(y0 - 2, y1 + 3):
+            for x in range(x0 - 2, x1 + 3):
+                d = np.hypot(x - cx, y - cy)
+                if name == 'saturn' or d > radius / SPACE_K + 1:
+                    out[y, x] = prof[min(int(round(d)), 150)]
+    return out
+
+
+def planet(sheet, name):
+    sheet = without_craft(sheet, name)
+    (cx, cy), radius = SPACE[name]
+    if name == 'saturn':                                  # globe and rings, over whatever is behind
+        dial = dial_of(sheet, name)
+        flat = radial(dial)
+        flat[:90] = flat[90]
+        d = differs(dial, flat)
+        yy, xx = np.mgrid[-150:151, -150:151]
+        alpha = np.clip((d - 14) / 30.0, 0, 1) * (np.hypot(xx, yy) < 80)
+        alpha[np.hypot(xx, yy) < 33] = 1
+        num, lab, st, _ = cv2.connectedComponentsWithStats((alpha > 0.15).astype(np.uint8), connectivity=8)
+        alpha *= lab == 1 + int(np.argmax(st[1:, 4]))
+        solid = cv2.morphologyEx((d > 30).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        near = cv2.dilate(solid, np.ones((5, 5), np.uint8))       # no faint grain away from the globe and rings
+        alpha *= near | (np.hypot(xx, yy) < 33)
+        return rgba_of(dial, alpha * 255, 132)
+    glow = 7 if name != 'solar' else 10
+    r = (radius + glow) / SPACE_K
+    n = int(r) + 2
+    t = sheet[cy - n:cy + n + 1, cx - n:cx + n + 1]
+    yy, xx = np.mgrid[-n:n + 1, -n:n + 1]
+    alpha = np.clip((r - np.hypot(xx, yy)) / (glow / SPACE_K), 0, 1) * 255
+    size = 2 * (radius + glow)
+    return Image.fromarray(np.dstack([t, alpha]).astype(np.uint8), 'RGBA').resize((size, size), Image.LANCZOS)
+
+
+def space():
+    sheet = np.array(Image.open(os.path.join(HERE, 'ref', 'space.png')).convert('RGB'))
+    profiles, pics = {}, {}
+    for name, (_, radius) in SPACE.items():
+        inner = radius + 8 if name != 'saturn' else 68
+        profiles[name] = smooth(radial(dial_of(sheet, name)), inner)
+        pics['planet_%s' % name] = planet(sheet, name)
+    for name in CRAFT:
+        pics[name] = craft(sheet, name)
+    return profiles, pics
+
+
 # ---------------------------------------------------------------- output
 def c_array(name, kind, values, per_line, fmt):
     lines = [', '.join(fmt % v for v in values[i:i + per_line]) for i in range(0, len(values), per_line)]
@@ -243,11 +384,20 @@ def main():
         add('art_cat_hour_%02d' % (i + 1), encode(im, 48))
     for k, im in it.items():
         add('art_%s' % k, encode(im, 48))
+    profiles, pics = space()
+    for k, im in pics.items():
+        add('art_%s' % k, encode(im, 256 if k.startswith('planet_') else 96))
+    for k, prof in profiles.items():
+        rgb = [int(round(float(v))) for v in prof.reshape(-1)]
+        body.append('const uint8_t art_bg_%s[171 * 3] = {\n  %s\n};\n' % (
+            k, ',\n  '.join(', '.join('%d' % v for v in rgb[i:i + 24]) for i in range(0, len(rgb), 24))))
+        total += len(rgb)
     scenes, sky = village()
     for k, im in scenes.items():
         add('art_village_%s' % k, encode(im, 256, dither=True))
 
     decl = ''.join('extern const Art %s;\n' % n for n in names)
+    decl += ''.join('extern const uint8_t art_bg_%s[171 * 3];   // colour at each distance from the middle\n' % n for n in SPACE)
     tables = ''.join('static const Art* const %s_POSES[12] = {%s};\n' % (a.upper(), ', '.join('&art_%s_%02d' % (a, i) for i in range(1, 13)))
                      for a in ANIMALS)
     tables += 'static const Art* const CAT_HOURS[12] = {%s};\n' % ', '.join('&art_cat_hour_%02d' % i for i in range(1, 13))

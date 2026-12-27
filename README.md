@@ -25,10 +25,18 @@ Pick one in the web editor under **Settings -> Clock face**, then customise it. 
 | Tacho | analog | - | needle for seconds, digits for the time |
 | Roll | digital | font | rolling digits |
 | Village | analog or digital | hour marks or font | painted clock tower: sunrise, day, sunset and night scenes, a sun (6-18) or moon (18-6) crossing left to right |
-| Solar system | analog | hour marks | Earth = hour, Venus = minute, Mercury = second |
-| Earth, Moon, Mars, Jupiter, Saturn | analog | hour marks | big moon = hour, smaller = minute, coloured dot = second |
+| Solar system | analog | hour marks | Voyager 1 = hour, Voyager 2 = minute, the planets go round the sun |
+| Earth, Moon, Mars, Jupiter, Saturn | analog | hour marks | a moon or satellite = hour, a satellite or asteroid = minute (below) |
 | Cat, Dog, Monkey | analog | hour marks | a new pose every hour; one object marks the hour, another the minute (below) |
 | Owl | analog | hour marks | left eye = hour, right eye = minute |
+
+| Planet | Hour | Minute |
+|---|---|---|
+| Earth | the Moon | satellite |
+| Moon | lunar satellite | asteroid |
+| Mars | Phobos | asteroid |
+| Jupiter | Io | Trojan asteroid |
+| Saturn | Titan | ring asteroid |
 
 | Animal | Hour | Minute |
 |---|---|---|
@@ -39,7 +47,7 @@ Pick one in the web editor under **Settings -> Clock face**, then customise it. 
 Hour marks: numbers, Roman or ticks. Fonts: Classic, Stencil, Bubble, Handwritten, Pixel.
 Updating needs both `pio run -t upload` and `pio run -t uploadfs`.
 
-The animal and village pictures come from the sheets in `tools/art/ref/`. After changing one, run `python3 tools/art/make_art.py`.
+The space, animal and village pictures come from the sheets in `tools/art/ref/`. After changing one, run `python3 tools/art/make_art.py`.
 
 ## What you need
 

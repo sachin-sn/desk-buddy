@@ -46,6 +46,12 @@ inline int hourItemRadius(float hourDeg, float minDeg) {
   return d < 28.f ? 50 : 80;
 }
 
+// The space faces: the hour object's orbit, stepped `inward` when it would sit under the minute one.
+inline int orbitRadius(float hourDeg, float minDeg, int orbit, int inward) {
+  float d = fabsf(fmodf(hourDeg - minDeg + 540.f, 360.f) - 180.f);
+  return d < 24.f ? orbit - inward : orbit;
+}
+
 // degrees clockwise from 12 of a body that goes round once every `period` seconds
 inline float orbitAngle(uint32_t unixSecs, uint32_t period, float phase) {
   float a = (float)(unixSecs % period) * 360.f / (float)period + phase;

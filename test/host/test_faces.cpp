@@ -86,11 +86,20 @@ int main() {
   CHECK_EQ(scene::hourItemRadius(0.f, 180.f), 80);
   CHECK_EQ(scene::hourItemRadius(0.f, 354.f), 50);          // nearly on top of each other
 
+  CHECK_EQ(scene::orbitRadius(0.f, 180.f, 72, 18), 72);
+  CHECK_EQ(scene::orbitRadius(359.f, 6.f, 72, 18), 54);
+
   // ---- every built-in picture unpacks to exactly its size and stays inside its palette
   static uint16_t screen[240 * 240];
   const Art* all[] = {&art_dog_hour, &art_dog_minute, &art_cat_minute, &art_monkey_hour, &art_monkey_minute, &art_leaf,
-                      &art_village_sunrise, &art_village_day, &art_village_sunset, &art_village_night};
+                      &art_village_sunrise, &art_village_day, &art_village_sunset, &art_village_night,
+                      &art_planet_earth, &art_planet_moon, &art_planet_mars, &art_planet_jupiter, &art_planet_saturn,
+                      &art_planet_solar, &art_moon_obj, &art_earth_sat, &art_lunar_sat, &art_rock_moon, &art_phobos,
+                      &art_rock_mars, &art_io, &art_rock_trojan, &art_titan, &art_rock_ring, &art_voyager1, &art_voyager2};
   for (const Art* a : all) CHECK(art::blit(screen, *a, 0, 0, true));
+  static uint8_t alpha[140 * 140 * 3];
+  CHECK(art::unpackAlpha(alpha, art_voyager2));
+  art::radialFill(screen, art_bg_earth);
   for (int i = 0; i < 12; i++) {
     for (const Art* a : {CAT_POSES[i], DOG_POSES[i], MONKEY_POSES[i], CAT_HOURS[i]}) {
       CHECK(a->w > 0 && a->w <= 140 && a->h > 0 && a->h <= 140);

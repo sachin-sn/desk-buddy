@@ -13,8 +13,8 @@ enum FaceId : uint8_t {
   FACE_TACHO,          // a tachometer: the needle counts seconds, a rev-sweep plays on the hour
   FACE_ROLL,           // digits that roll over like a flip clock
   FACE_PHOTO,          // your own photo with the time on top
-  FACE_SOLAR,          // the sun with the planets going round; three of them tell the time
-  FACE_EARTH,          // single planets: their moons and probes tell the time
+  FACE_SOLAR,          // the sun with the planets going round; two Voyagers tell the time
+  FACE_EARTH,          // single planets: moons, satellites and asteroids tell the time
   FACE_MOON,
   FACE_MARS,
   FACE_JUPITER,
@@ -82,12 +82,12 @@ inline const char* faceBlurb(uint8_t id) {
     case FACE_TACHO:   return "A tachometer. The needle counts seconds and the engine revs on the hour.";
     case FACE_ROLL:    return "Digits roll over like a flip clock whenever the time changes.";
     case FACE_PHOTO:   return "Your own photo with the time on top. One photo, cropped to fit.";
-    case FACE_SOLAR: return "Mercury shows the seconds, Venus the minutes and Earth the hours.";
-    case FACE_EARTH: return "The Moon marks the hour, a station the minute and a satellite the seconds.";
-    case FACE_MOON: return "An orbiter marks the hour, a lander the minute and a probe the seconds.";
-    case FACE_MARS: return "Phobos marks the hour, Deimos the minute and a probe the seconds.";
-    case FACE_JUPITER: return "Ganymede marks the hour, Io the minute and a probe the seconds.";
-    case FACE_SATURN: return "Titan marks the hour, Enceladus the minute and a probe the seconds.";
+    case FACE_SOLAR: return "The planets go round the sun. Voyager 1 marks the hour, Voyager 2 the minute.";
+    case FACE_EARTH: return "The Moon marks the hour, a satellite the minute.";
+    case FACE_MOON: return "A lunar satellite marks the hour, an asteroid the minute.";
+    case FACE_MARS: return "Phobos marks the hour, an asteroid the minute.";
+    case FACE_JUPITER: return "Io marks the hour, a Trojan asteroid the minute.";
+    case FACE_SATURN: return "Titan marks the hour, a ring asteroid the minute.";
     case FACE_VILLAGE: return "A painted village with a clock tower. The sun and moon cross the sky as the day goes by.";
     case FACE_CAT: return "A new pose every hour. The ball of wool marks the hour, the glass of milk the minute.";
     case FACE_OWL: return "Its left eye shows the hour and its right eye the minute.";

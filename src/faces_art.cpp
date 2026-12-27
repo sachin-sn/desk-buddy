@@ -1,5 +1,6 @@
-// The faces built from pictures (art_data.cpp): cat, dog, monkey and the village. The picture is put together
-// in one 240x240 buffer when the minute changes; marks and text are drawn over it by LVGL.
+// The faces built from pictures (art_data.cpp): space, cat, dog, monkey and the village. The picture is put
+// together in one 240x240 buffer when the minute changes; marks, text and the orbiting planets are drawn over
+// it by LVGL.
 #include <stdlib.h>
 #include "art_data.h"
 #include "faces_common.h"
@@ -14,7 +15,7 @@ uint16_t*    canvas = nullptr;       // 240x240; large, so it lands in PSRAM; ke
 lv_img_dsc_t canvasDsc;
 
 struct Picture {
-  lv_obj_t *img = nullptr, *top = nullptr;
+  lv_obj_t *img = nullptr, *rings = nullptr, *hourImg = nullptr, *minImg = nullptr, *top = nullptr;
   uint8_t   face = FACE_CAT;
   FaceStyle style = {0, 0, 0};
   int       hour = 10, min = 10;
@@ -73,6 +74,145 @@ void animalMarks(lv_draw_ctx_t* c) {
       snprintf(t, sizeof t, "%d", h);
       dText(c, p.x, p.y, t, &lv_font_montserrat_20, brown);
     }
+  }
+}
+
+// ---- space: a planet in the middle, and two things in orbit for the hour and the minute
+struct World {
+  const uint8_t* bg;
+  const Art *planet, *hour, *minute;
+  uint32_t ink, ring;
+  uint8_t  orbit;               // radius of the circle the hour and minute objects go round on
+  bool     readout;             // the time in figures where the 6 would be, as on the reference sheet
+};
+
+World worldOf(uint8_t face) {
+  switch (face) {
+    case FACE_EARTH:   return {art_bg_earth, &art_planet_earth, &art_moon_obj, &art_earth_sat, 0xC4D8EE, 0x5C7FA8, 72, true};
+    case FACE_MOON:    return {art_bg_moon, &art_planet_moon, &art_lunar_sat, &art_rock_moon, 0xC4D8EE, 0x4C6788, 72, true};
+    case FACE_MARS:    return {art_bg_mars, &art_planet_mars, &art_phobos, &art_rock_mars, 0xF0BC98, 0x8A5A44, 72, false};
+    case FACE_JUPITER: return {art_bg_jupiter, &art_planet_jupiter, &art_io, &art_rock_trojan, 0xE8C99A, 0x6E665A, 73, true};
+    case FACE_SATURN:  return {art_bg_saturn, &art_planet_saturn, &art_titan, &art_rock_ring, 0xE8C99A, 0x6E665A, 76, false};
+  }
+  return {art_bg_solar, &art_planet_solar, &art_voyager1, &art_voyager2, 0xC4D8EE, 0x3A5270, 60, true};
+}
+
+// the solar system's planets, going round: orbit radius, size, colour, lit side, seconds for one turn, start
+struct Orbiter { uint8_t orbit, r; uint32_t color, light; uint16_t period; float start; };
+const Orbiter PLANETS[] = {
+  {22, 2, 0xA8753C, 0xE3B878, 60, 70},   {28, 2, 0x7E848C, 0xC9CDD3, 95, 120},  {35, 3, 0x4E7E8C, 0x9CC9CE, 140, 160},
+  {43, 4, 0x8E3B24, 0xD1704A, 200, 130}, {51, 3, 0x7C5446, 0xC08A72, 290, 60},  {66, 4, 0x2D6298, 0x79B4E4, 420, 250},
+  {79, 3, 0x2C5F9C, 0x6CA8DC, 600, 105}};
+const int PLANET_COUNT = sizeof PLANETS / sizeof PLANETS[0];
+
+struct Orbits { Pt at[PLANET_COUNT]; } orbits;
+
+void composeSpace() {
+  World w = worldOf(pic.face);
+  art::radialFill(canvas, w.bg);
+  const Pt stars[] = {{52, 62}, {186, 58}, {196, 96}, {40, 112}, {50, 172}, {188, 176}, {128, 40}, {86, 196},
+                      {160, 192}, {202, 138}, {34, 138}, {150, 48}, {82, 46}};
+  for (const Pt& s : stars) canvas[s.y * art::SCREEN + s.x] = art::blend565(canvas[s.y * art::SCREEN + s.x], 0xFFFF, 0.45f);
+  art::blitCentred(canvas, *w.planet, CX, CY);
+}
+
+// The hour and minute objects are images of their own, above the live rings and planets.
+struct HandImg { uint8_t* px = nullptr; uint32_t cap = 0; lv_img_dsc_t dsc; } handImg[2];
+
+// Unpacks a picture into LVGL's colour-plus-alpha form (3 bytes a pixel).
+bool loadHand(HandImg& h, const Art& a) {
+  uint32_t n = (uint32_t)a.w * a.h;
+  if (h.cap < n) {
+    free(h.px);
+    h.px = (uint8_t*)malloc(n * 3);
+    h.cap = h.px ? n : 0;
+  }
+  if (!h.px || !art::unpackAlpha(h.px, a)) return false;
+  memset(&h.dsc, 0, sizeof h.dsc);
+  h.dsc.header.cf = LV_IMG_CF_TRUE_COLOR_ALPHA;
+  h.dsc.header.w = a.w;
+  h.dsc.header.h = a.h;
+  h.dsc.data_size = n * 3;
+  h.dsc.data = h.px;
+  return true;
+}
+
+void placeHands() {
+  World w = worldOf(pic.face);
+  float ha = hourAngle(pic.hour, pic.min, 0), ma = minuteAngle(pic.min, 0);
+  int hourR = scene::orbitRadius(ha, ma, w.orbit, pic.face == FACE_SOLAR ? 28 : 18);
+  Pt hp = polar(CX, CY, hourR, ha), mp = polar(CX, CY, w.orbit, ma);
+  if (pic.hourImg) lv_obj_set_pos(pic.hourImg, hp.x - w.hour->w / 2, hp.y - w.hour->h / 2);
+  if (pic.minImg) lv_obj_set_pos(pic.minImg, mp.x - w.minute->w / 2, mp.y - w.minute->h / 2);
+}
+
+// Moves the solar system's planets; only the little boxes they left and arrived in are redrawn.
+void movePlanets(time_t now, bool all) {
+  for (int i = 0; i < PLANET_COUNT; i++) {
+    Pt p = polar(CX, CY, PLANETS[i].orbit, scene::orbitAngle(now, PLANETS[i].period, PLANETS[i].start));
+    if (!all && p.x == orbits.at[i].x && p.y == orbits.at[i].y) continue;
+    if (!all) dirtyDot(pic.rings, orbits.at[i].x, orbits.at[i].y, PLANETS[i].r + 3);
+    orbits.at[i] = p;
+    if (!all) dirtyDot(pic.rings, p.x, p.y, PLANETS[i].r + 3);
+  }
+}
+
+void spaceRings(lv_draw_ctx_t* c) {
+  World w = worldOf(pic.face);
+  lv_draw_arc_dsc_t a;
+  lv_draw_arc_dsc_init(&a);
+  lv_point_t centre; centre.x = CX; centre.y = CY;
+  a.color = lv_color_hex(w.ring);
+  a.width = 1;
+  if (pic.face == FACE_SOLAR) {
+    a.opa = LV_OPA_80;
+    for (const Orbiter& p : PLANETS) lv_draw_arc(c, &a, &centre, p.orbit, 0, 360);
+    for (int i = 0; i < PLANET_COUNT; i++) {
+      Pt p = orbits.at[i];
+      dDot(c, p.x, p.y, PLANETS[i].r, PLANETS[i].color);
+      dDot(c, p.x - 1, p.y - 1, PLANETS[i].r / 2, PLANETS[i].light);
+    }
+  } else if (pic.face == FACE_EARTH) {
+    for (int d = 0; d < 360; d += 9) lv_draw_arc(c, &a, &centre, w.orbit, d, d + 5);
+  } else {
+    lv_draw_arc(c, &a, &centre, w.orbit, 0, 360);
+  }
+}
+
+void spaceMarks(lv_draw_ctx_t* c) {
+  World w = worldOf(pic.face);
+  lv_draw_arc_dsc_t a;
+  lv_draw_arc_dsc_init(&a);
+  lv_point_t centre; centre.x = CX; centre.y = CY;
+  a.color = lv_color_hex(w.ring);
+  a.width = 2;
+  lv_draw_arc(c, &a, &centre, 120, 0, 360);
+  for (int i = 0; i < 60; i++) {
+    bool five = i % 5 == 0;
+    bool big = five && pic.style.marks == MARKS_TICKS;
+    if (five && !big) {
+      dLine(c, polar(CX, CY, 108, i * 6.f), polar(CX, CY, 114, i * 6.f), 3, w.ink);
+      continue;
+    }
+    if (w.readout && i >= 27 && i <= 33) continue;
+    dLine(c, polar(CX, CY, big ? 98 : 110, i * 6.f), polar(CX, CY, 114, i * 6.f), big ? 4 : 1, w.ink);
+  }
+  const char* roman[12] = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"};
+  for (int h = 1; h <= 12 && pic.style.marks != MARKS_TICKS; h++) {
+    if (h == 6 && w.readout) continue;
+    Pt p = polar(CX, CY, 93, h * 30.f);
+    char t[4];
+    if (pic.style.marks == MARKS_ROMAN) {
+      dText(c, p.x, p.y, roman[h - 1], &lv_font_montserrat_14, w.ink);
+    } else {
+      snprintf(t, sizeof t, "%d", h);
+      dText(c, p.x, p.y, t, &lv_font_montserrat_20, w.ink);
+    }
+  }
+  if (w.readout) {
+    char t[8];
+    snprintf(t, sizeof t, "%02d:%02d", pic.hour, pic.min);
+    dText(c, CX, CY + (pic.style.marks == MARKS_TICKS ? 88 : 95), t, &lv_font_montserrat_20, 0xEAF2FB);
   }
 }
 
@@ -153,9 +293,15 @@ void villageMarks(lv_draw_ctx_t* c) {
   }
 }
 
+bool isSpace() { return pic.face >= FACE_SOLAR && pic.face <= FACE_SATURN; }
+
+void ringsEvent(lv_event_t* e) { spaceRings(lv_event_get_draw_ctx(e)); }
+
 void marksEvent(lv_event_t* e) {
   lv_draw_ctx_t* c = lv_event_get_draw_ctx(e);
-  if (pic.face == FACE_VILLAGE) villageMarks(c); else animalMarks(c);
+  if (pic.face == FACE_VILLAGE) villageMarks(c);
+  else if (isSpace()) spaceMarks(c);
+  else animalMarks(c);
 }
 
 }   // namespace
@@ -163,6 +309,8 @@ void marksEvent(lv_event_t* e) {
 void artBuild(uint8_t face, lv_obj_t* root, const ClockView& v) {
   pic = Picture();
   pic.face = face;
+  lv_img_cache_invalidate_src(&handImg[0].dsc);
+  lv_img_cache_invalidate_src(&handImg[1].dsc);
   pic.style = v.style;
   if (!canvas) canvas = (uint16_t*)malloc(art::SCREEN * art::SCREEN * sizeof(uint16_t));
   if (!canvas) return;
@@ -176,6 +324,12 @@ void artBuild(uint8_t face, lv_obj_t* root, const ClockView& v) {
   pic.img = lv_img_create(root);
   lv_obj_set_pos(pic.img, 0, 0);
   lv_img_set_src(pic.img, &canvasDsc);
+  if (isSpace()) {
+    World w = worldOf(face);
+    pic.rings = canvasObj(root, ringsEvent);
+    if (loadHand(handImg[0], *w.hour)) { pic.hourImg = lv_img_create(root); lv_img_set_src(pic.hourImg, &handImg[0].dsc); }
+    if (loadHand(handImg[1], *w.minute)) { pic.minImg = lv_img_create(root); lv_img_set_src(pic.minImg, &handImg[1].dsc); }
+  }
   pic.top = canvasObj(root, marksEvent);
 }
 
@@ -185,9 +339,12 @@ void artUpdate(const ClockView& v) {
   pic.hour = s.timeValid ? s.t.tm_hour : 10;
   pic.min = s.timeValid ? s.t.tm_min : 10;
   int key = pic.hour * 60 + pic.min;
-  if (key == pic.drawn) return;                       // nothing moves between minutes
+  if (pic.face == FACE_SOLAR) movePlanets(s.now, pic.drawn < 0);
+  if (key == pic.drawn) return;                       // only the planets move between minutes
   pic.drawn = key;
-  if (pic.face == FACE_VILLAGE) composeVillage(); else composeAnimal();
+  if (pic.face == FACE_VILLAGE) composeVillage();
+  else if (isSpace()) { composeSpace(); placeHands(); }
+  else composeAnimal();
   lv_img_cache_invalidate_src(&canvasDsc);
   lv_obj_invalidate(pic.img);
   lv_obj_invalidate(pic.top);

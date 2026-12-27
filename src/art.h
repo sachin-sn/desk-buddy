@@ -40,6 +40,27 @@ inline bool blit(uint16_t* buf, const Art& a, int x0, int y0, bool seeThrough) {
   return n == total;
 }
 
+// Unpacks into 3 bytes a pixel: RGB565 (low byte first) and alpha, clear for index 0.
+inline bool unpackAlpha(uint8_t* out, const Art& a) {
+  const uint32_t total = (uint32_t)a.w * a.h;
+  uint32_t n = 0, i = 0;
+  while (i < a.len) {
+    uint8_t c = a.data[i++];
+    bool run = c >= 128;
+    uint32_t count = run ? (uint32_t)c - 126 : (uint32_t)c + 1;
+    if (n + count > total || i + (run ? 1 : count) > a.len) return false;
+    for (uint32_t k = 0; k < count; k++, n++) {
+      uint8_t idx = a.data[run ? i : i + k];
+      if (idx >= a.ncol) return false;
+      out[n * 3] = a.pal[idx] & 0xFF;
+      out[n * 3 + 1] = a.pal[idx] >> 8;
+      out[n * 3 + 2] = idx ? 255 : 0;
+    }
+    i += run ? 1 : count;
+  }
+  return n == total;
+}
+
 inline bool blitCentred(uint16_t* buf, const Art& a, int cx, int cy) { return blit(buf, a, cx - a.w / 2, cy - a.h / 2, true); }
 
 inline void fill(uint16_t* buf, uint16_t c) {
@@ -53,6 +74,25 @@ inline uint16_t blend565(uint16_t under, uint16_t over, float t) {
   int orr = over >> 11, og = (over >> 5) & 63, ob = over & 31;
   int r = (int)lroundf(ur + (orr - ur) * t), g = (int)lroundf(ug + (og - ug) * t), b = (int)lroundf(ub + (ob - ub) * t);
   return (uint16_t)((r << 11) | (g << 5) | b);
+}
+
+// A round backdrop: `prof` is 171 RGB colours, one for each distance from the middle of the screen. Ordered
+// dithering hides the steps that RGB565 would otherwise show in the glow.
+inline void radialFill(uint16_t* buf, const uint8_t* prof) {
+  static const uint8_t bayer[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+  for (int y = 0; y < SCREEN; y++) {
+    for (int x = 0; x < SCREEN; x++) {
+      float dx = x - 119.5f, dy = y - 119.5f;
+      int d = (int)(sqrtf(dx * dx + dy * dy) + 0.5f);
+      if (d > 170) d = 170;
+      int t = bayer[y & 3][x & 3];
+      int r = prof[d * 3] + t / 2, g = prof[d * 3 + 1] + t / 4, b = prof[d * 3 + 2] + t / 2;
+      if (r > 255) r = 255;
+      if (g > 255) g = 255;
+      if (b > 255) b = 255;
+      buf[y * SCREEN + x] = (uint16_t)(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+    }
+  }
 }
 
 // The sun (with its glow) or a crescent moon at (cx, cy), only where `sky` (one bit per pixel, 30 bytes a row)
