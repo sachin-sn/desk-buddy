@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include "faceids.h"
+#include "passkey.h"
 #include "wifilist.h"
 
 // Persistent settings (NVS). Strings are only touched from core 0; the single-byte
@@ -12,6 +13,8 @@ struct Settings {
   String helperHost;             // Mac helper: hostname.local or IPv4
   uint16_t helperPort = 8765;
   String apiToken;               // shared secret between this device and the Mac helper
+  String bleKey;                 // pairing code for the phone remote, shown on the settings screen
+  passkey::Phones phones = {};   // the phones that registered a passkey for the remote
 
   uint8_t bright      = 200;     // 10..255
   uint8_t nightBright = 12;      // used while the buddy sleeps

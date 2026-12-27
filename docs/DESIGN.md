@@ -58,6 +58,15 @@ A button holds either a `hid` string or a `mac` id (never both).
 
 Layouts are one JSON document (pages, slots, timer presets, at most 3800 characters). It is stored in **NVS**, not in the filesystem, so `pio run -t uploadfs` (which replaces the whole filesystem image) can never wipe it. If nothing valid is stored the built-in macOS default in `layout.cpp` is used; `test/host/test_default_layout.cpp` checks that default, including that every Mac action id it uses exists in `helper/actions.example.json`.
 
+## Phone remote
+
+`webble.cpp` adds a GATT service next to the keyboard; `bleproto.h` (host tested) holds the messages, and `webapp/proto.js` is its copy for the phone. Bluetooth callbacks only queue; `webbleLoop()` on core 0 handles commands and turns them into `UiMsg`s, so the UI task stays the only owner of the timer.
+
+- **No Bluetooth pairing for the phone.** A bonded Android phone would see the HID service and could take the buddy as its keyboard. Instead the phone proves it knows the code on the settings screen: it reads 16 random bytes and writes back their HMAC-SHA256. The code never goes over the air; five wrong answers block sign-in for 30 s.
+- **Passkey (optional).** A signed-in phone can register a WebAuthn passkey (up to 5 phones); `passkey.h` (host tested) keeps the public key, origin and RP id hash, and verifies a signature over the same kind of random challenge, requiring user verification. Its messages are longer than a packet, so they are sent in pieces. It replaces typing or storing the code, not the code itself, and does not encrypt the link.
+- **What this does not cover:** the link is not encrypted, so someone nearby can read timer values, and someone actively attacking the radio could take over a signed-in connection. There is no screen action to change the code yet.
+- **Two connections.** The keyboard library assumes one, so `BuddyKeyboard` (`hid.cpp`) keeps count, keeps advertising and restores the keyboard state when the phone leaves. Notifications go to every connection, so phones are taken out of the server's list while a shortcut types.
+
 ## Google Calendar
 
 Google's OAuth for limited-input devices does not allow the Calendar scope, and an ESP32 cannot run a browser sign-in. So `google/calendar_proxy.gs` runs on Google as the user and answers `GET /exec?t=TOKEN` with `{"ok":true,"events":[{"t":title,"s":start,"e":end}]}` (epoch seconds, so no time zone handling on the device). The script handles recurring events, skips declined and all-day events, shows private events as "Busy" (unless `SHOW_PRIVATE_TITLES` is set), merges several calendars, and returns at most 8 events for the next 36 hours. The device fetches every 5 minutes (retry after 60 s on failure), follows Apps Script's 302 redirect, verifies TLS with the Arduino core's built-in certificate bundle, and keeps showing the previous events if a fetch fails. It refuses to fetch until NTP has set the clock (TLS needs it). The URL must start with `https://script.google.com/macros/s/`.

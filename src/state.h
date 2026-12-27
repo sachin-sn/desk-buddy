@@ -39,12 +39,13 @@ struct Layout {
 };
 
 // ------------------------------------------------------------------ core 0 -> core 1
-enum UiMsgType : uint8_t { UI_LAYOUT, UI_TOAST, UI_ERROR, UI_NOTE };
+enum UiMsgType : uint8_t { UI_LAYOUT, UI_TOAST, UI_ERROR, UI_NOTE, UI_TIMER_START, UI_TIMER_TOGGLE, UI_TIMER_RESET, UI_BRIGHT };
 struct UiMsg {
   UiMsgType type;
   Layout*   layout;     // UI_LAYOUT: the UI takes ownership and deletes the old one
   char      text[40];   // UI_TOAST / UI_ERROR; UI_NOTE: the title
   char      text2[24];  // UI_NOTE: the app name
+  uint32_t  n;          // UI_TIMER_START: seconds; UI_BRIGHT: 10..255
 };
 
 // ------------------------------------------------------------------ core 1 -> core 0
@@ -75,6 +76,7 @@ struct NetStatus {
   char   ssid[34];
   int8_t rssi;
   char   apPin[12];      // random WPA2 password of the setup AP, shown on the device screen
+  char   phoneCode[16];  // pairing code for the phone remote, as shown ("ABCD-EFGH-JKLM")
   bool   apMode;         // setup AP currently running
   bool   setupNeeded;    // no WiFi credentials saved yet (first boot)
   bool   connected;
@@ -94,8 +96,14 @@ struct MacStats {
   uint32_t updatedMs;    // millis() of the last push, 0 = never
 };
 
+struct TimerStatus {
+  uint8_t  state;        // Countdown::State, published by the UI task for the phone remote
+  uint32_t dur, rem;     // seconds
+};
+
 extern portMUX_TYPE gMux;
 extern NetStatus    gNet;
 extern MacStats     gMac;
 extern Agenda       gAgenda;
 extern Weather      gWeather;
+extern TimerStatus  gTimer;

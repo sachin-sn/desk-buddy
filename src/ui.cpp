@@ -292,6 +292,11 @@ static void refresh(uint32_t now) {
   takeSnapshot();
   restorePendingTimer(nowMs);
   checkAlerts(nowMs);
+  portENTER_CRITICAL(&gMux);
+  gTimer.state = (uint8_t)cd.state();
+  gTimer.dur = cd.duration();
+  gTimer.rem = cd.remainingSec(nowMs);
+  portEXIT_CRITICAL(&gMux);
   applyBrightness();
   updateLeds(now, nowMs);
 
@@ -370,6 +375,25 @@ static void buddyTick(uint32_t now) {
 }
 
 // ------------------------------------------------------------------ messages from core 0
+// A timer command from the phone remote. It does the same as the knob would.
+static void phoneTimer(const UiMsg& m) {
+  uint64_t nowMs = millis();
+  hasPending = false;                                   // a new command replaces a timer still being restored
+  if (alertKind == ALERT_TIMER) dismissAlert();
+  if (m.type == UI_TIMER_TOGGLE) {
+    cd.toggle(nowMs);
+  } else {
+    cd.reset();
+    if (m.type == UI_TIMER_START) {
+      cd.setDuration(m.n);
+      customTimer = true;
+      cd.start(nowMs);
+      toast("Timer started");
+    }
+  }
+  saveTimer(nowMs);
+}
+
 static void handleMsg(const UiMsg& m) {
   switch (m.type) {
     case UI_LAYOUT: {
@@ -384,6 +408,13 @@ static void handleMsg(const UiMsg& m) {
     }
     case UI_TOAST: toast(m.text, 1500); break;
     case UI_ERROR: toast(m.text, 3500); break;
+    case UI_TIMER_START:
+    case UI_TIMER_TOGGLE:
+    case UI_TIMER_RESET: phoneTimer(m); break;
+    case UI_BRIGHT:
+      gCfg.bright = (uint8_t)constrain((int)m.n, 10, 255);
+      brightSaveAt = millis() + 1500;
+      break;
     case UI_NOTE:
       // A Mac notification: quiet at night, never over the settings screen, and a newer one replaces an older one.
       // Meetings and timers outrank it (raiseAlert keeps the more important alert).

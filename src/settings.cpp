@@ -1,6 +1,7 @@
 #include "settings.h"
 #include <Preferences.h>
 #include <esp_system.h>
+#include "bleproto.h"
 
 Settings gCfg;
 static Preferences prefs;
@@ -44,6 +45,10 @@ void settingsLoad() {
   gCfg.helperHost  = prefs.getString("helper", "");
   gCfg.helperPort  = prefs.getUShort("hport", 8765);
   gCfg.apiToken    = prefs.getString("token", "");
+  gCfg.bleKey      = prefs.getString("blekey", "");
+  if (prefs.getBytesLength("phones") != sizeof gCfg.phones ||
+      prefs.getBytes("phones", &gCfg.phones, sizeof gCfg.phones) != sizeof gCfg.phones ||
+      gCfg.phones.n > passkey::MAX_PHONES) gCfg.phones.clear();
   gCfg.bright      = prefs.getUChar("bright", 200);
   gCfg.nightBright = prefs.getUChar("nbright", 12);
   gCfg.sleepFrom   = prefs.getUChar("sfrom", 23);
@@ -70,6 +75,14 @@ void settingsLoad() {
     gCfg.apiToken = randomToken();
     settingsSave();
   }
+  if (!blep::codeValid(gCfg.bleKey.c_str())) {
+    uint8_t rnd[blep::CODE_LEN];
+    char code[blep::CODE_LEN + 1];
+    esp_fill_random(rnd, sizeof rnd);
+    blep::codeFromBytes(rnd, code);
+    gCfg.bleKey = code;
+    settingsSave();
+  }
 }
 
 void settingsSave() {
@@ -88,6 +101,11 @@ void settingsSave() {
   prefs.putString("helper", gCfg.helperHost);
   prefs.putUShort("hport", gCfg.helperPort);
   prefs.putString("token", gCfg.apiToken);
+  prefs.putString("blekey", gCfg.bleKey);
+  prefs.putBytes("phones", &gCfg.phones, sizeof gCfg.phones);
+  prefs.remove("pkorigin");          // the single-passkey keys of an earlier build of this branch
+  prefs.remove("pkkey");
+  prefs.remove("pkrp");
   prefs.putUChar("bright", gCfg.bright);
   prefs.putUChar("nbright", gCfg.nightBright);
   prefs.putUChar("sfrom", gCfg.sleepFrom);

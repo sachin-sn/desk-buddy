@@ -7,6 +7,8 @@
 #include <BleKeyboard.h>
 #include <BLEDevice.h>
 #include <esp_gap_ble_api.h>
+#include "bleproto.h"
+#include "webble.h"
 
 // keycombo.h uses its own copy of the library's key numbers so it can be tested on a PC.
 // These asserts break the build if the library ever disagrees.
@@ -16,6 +18,26 @@ static_assert(KC_BACKSPACE == KEY_BACKSPACE && KC_TAB == KEY_TAB && KC_RETURN ==
 static_assert(KC_INSERT == KEY_INSERT && KC_DELETE == KEY_DELETE && KC_PGUP == KEY_PAGE_UP && KC_PGDN == KEY_PAGE_DOWN, "edit key codes");
 static_assert(KC_HOME == KEY_HOME && KC_END == KEY_END && KC_CAPS == KEY_CAPS_LOCK, "navigation key codes");
 static_assert(KC_F1 == KEY_F1 && KC_F1 + 11 == KEY_F12 && KC_F13 == KEY_F13 && KC_F13 + 11 == KEY_F24, "function key codes");
+
+// The library assumes one connection: a second one (the phone remote) leaving would mark the keyboard as
+// disconnected and switch its notifications off, even with the Mac still there. This keeps count and puts
+// that back, and keeps advertising so both can connect in either order.
+class BuddyKeyboard : public BleKeyboard {
+ public:
+  using BleKeyboard::BleKeyboard;
+ protected:
+  void onStarted(BLEServer* s) override { webbleAttach(s); }
+  void onConnect(BLEServer* s, esp_ble_gatts_cb_param_t* p) override {
+    webbleConnected(p->connect.conn_id);
+    if (webblePeerCount() < blep::Peers::MAX) s->startAdvertising();
+  }
+  void onDisconnect(BLEServer* s, esp_ble_gatts_cb_param_t* p) override {
+    webbleDisconnected(p->disconnect.conn_id);
+    if (webblePeerCount() > 0) BleKeyboard::onConnect(s);
+  }
+  using BleKeyboard::onConnect;
+  using BleKeyboard::onDisconnect;
+};
 
 static BleKeyboard* kb = nullptr;
 
@@ -54,13 +76,13 @@ static void hidGapEvent(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t* p)
 
 void hidBegin() {
   if (kb) return;
-  kb = new BleKeyboard("CrowPanel Buddy", "Elecrow", 100);
+  kb = new BuddyKeyboard("CrowPanel Buddy", "Elecrow", 100);
   kb->begin();
   hidSecurity();
   BLEDevice::setCustomGapHandler(hidGapEvent);
 }
 
-bool hidConnected() { return kb && kb->isConnected(); }
+bool hidConnected() { return kb && kb->isConnected() && webbleHasKeyboardHost(); }
 
 int hidBondCount() { return kb ? (int)esp_ble_get_bond_device_num() : -1; }
 
@@ -82,6 +104,7 @@ bool hidRun(const char* sequence) {
   Step steps[MAX_STEPS];
   int n = parseSequence(sequence, steps, MAX_STEPS);
   if (n == 0) return false;
+  webbleHidePhones();
   for (int i = 0; i < n; i++) {
     const Step& s = steps[i];
     switch (s.kind) {
@@ -102,6 +125,7 @@ bool hidRun(const char* sequence) {
     }
     if (s.kind != ST_WAIT && i + 1 < n) delay(40);
   }
+  webbleShowPhones();
   return true;
 }
 
