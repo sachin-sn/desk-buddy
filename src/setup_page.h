@@ -39,4 +39,4 @@ function save(){
 static const char NO_FS_HTML[] PROGMEM =
   "<html><body style='font-family:sans-serif;padding:24px'><h2>Web UI not installed</h2>"
   "<p>The firmware is running, but the filesystem image is missing.</p>"
-  "<p>On your computer run <code>pio run -t uploadfs</code> in the project folder.</p></body></html>";
+  "<p><a href='/pages'>Upload littlefs.bin over WiFi</a>, or run <code>pio run -t uploadfs</code> in the project folder.</p></body></html>";

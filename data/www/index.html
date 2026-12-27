@@ -104,7 +104,8 @@
         <label class="grow">Mac address<input id="helperHost" placeholder="Sachins-MacBook.local or 192.168.1.20" spellcheck="false"></label>
         <label class="narrow">Port<input id="helperPort" type="number" min="1" max="65535"></label>
       </div>
-      <div class="row end"><button id="helperSave">Save</button></div>
+      <p class="muted">On the Mac that runs the helper? <em>Use this computer</em> fills in its IP address. An IP can change when your router restarts; the <code>.local</code> name does not.</p>
+      <div class="row end"><button id="helperThis">Use this computer</button><button id="helperSave">Save</button></div>
 
       <h3>Access token</h3>
       <p class="muted">Goes into the helper's <code>config.json</code>. Keep it private.</p>
@@ -114,12 +115,38 @@
         <button id="tokenCopy" class="ghost">Copy</button>
         <button id="tokenRegen" class="ghost danger">New token</button>
       </div>
-      <pre id="helperCfg" class="code" hidden></pre>
 
       <h3>Test an action</h3>
       <div class="row">
         <input id="testMac" class="grow" placeholder="action id, e.g. vscode" spellcheck="false">
         <button id="testMacGo" class="ghost">Run on Mac</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Mac setup</h2>
+      <p class="muted"><b>Work computer?</b> Get your IT team's approval first. The helper listens on the network and opens apps when the buddy asks.</p>
+      <p class="muted">Choose what the buddy may open. The buddy can only open these apps and links, never run commands.</p>
+      <div id="setupPick">
+        <label><input type="checkbox" value="vscode=Visual Studio Code" checked> Visual Studio Code</label>
+        <label><input type="checkbox" value="terminal=Terminal" checked> Terminal</label>
+        <label><input type="checkbox" value="chrome=Google Chrome" checked> Google Chrome</label>
+        <label><input type="checkbox" value="github=https://github.com" checked> GitHub</label>
+        <label><input type="checkbox" value="calendar=https://calendar.google.com"> Google Calendar</label>
+      </div>
+      <label>More, one per line<textarea id="setupMore" rows="3" placeholder="slack = Slack&#10;docs = https://docs.google.com" spellcheck="false"></textarea></label>
+      <div class="row end"><button id="setupMake">Make setup script</button></div>
+      <div id="setupOut" hidden>
+        <p class="muted">The script holds the buddy's key. Download it only on a WiFi you trust, and delete it after installing.</p>
+        <div class="row"><a id="setupSh" class="btn" download="desk-buddy-setup.sh">Download setup script</a></div>
+        <pre id="setupPreview" class="code"></pre>
+        <h3>Install, in Terminal</h3>
+        <pre class="code">brew install node
+bash ~/Downloads/desk-buddy-setup.sh
+rm ~/Downloads/desk-buddy-setup.sh</pre>
+        <p class="muted">Click <b>Allow</b> if macOS asks about <code>node</code>. Then enter this Mac's address under <em>Mac helper</em> above and press Save. After a firmware update, make and run a new script.</p>
+        <h3>Remove it</h3>
+        <pre class="code">~/DeskBuddy/install-launchagent.sh --uninstall
+rm -rf ~/DeskBuddy</pre>
       </div>
     </div>
   </section>
@@ -130,6 +157,15 @@
       <h2>Clock face</h2>
       <p class="muted">Tap the buddy to open the clock. A face shows up as soon as you pick it &mdash; there is nothing to save.</p>
       <div id="faceGrid" class="facegrid" role="radiogroup" aria-label="Clock face"></div>
+      <div id="faceOpts" class="faceopts">
+        <h3 id="faceOptsTitle">Customise this face</h3>
+        <div id="optMode" class="optrow"><span>Clock</span><div class="chips" role="radiogroup" aria-label="Analog or digital"></div></div>
+        <div id="optDial" class="optrow"><span>Dial</span><div class="chips" role="radiogroup" aria-label="Detailed or minimal dial"></div></div>
+        <div id="optMarks" class="optrow"><span>Hour marks</span><div class="chips" role="radiogroup" aria-label="Hour marks"></div></div>
+        <div id="optFont" class="optrow"><span>Font</span><div class="chips" role="radiogroup" aria-label="Digit font"></div></div>
+        <div id="optMotion" class="optrow"><span>Digits</span><div class="chips" role="radiogroup" aria-label="Still or rolling digits"></div></div>
+        <p id="optNone" class="muted">This face has nothing to customise.</p>
+      </div>
       <h3>Accent colour</h3>
       <div class="row">
         <input id="faceAccent" type="color" aria-label="Accent colour">
@@ -238,10 +274,18 @@
       <h2>Firmware update</h2>
       <p>Installed: <b id="fwNow">?</b></p>
       <p class="muted">Build with <code>pio run</code>, then choose <code>.pio/build/crowpanel/firmware.bin</code>. The buddy restarts by itself.
-         The web pages you are looking at update with <code>pio run -t uploadfs</code> over USB.</p>
+         This updates the firmware only; the web pages are below.</p>
       <input id="fwFile" type="file" accept=".bin">
       <progress id="fwBar" value="0" max="100" hidden></progress>
       <div class="row end"><button id="fwGo">Upload and install</button></div>
+    </div>
+    <div class="card">
+      <h2>Web pages update</h2>
+      <p class="muted">Build with <code>pio run -t buildfs</code>, then choose <code>.pio/build/crowpanel/littlefs.bin</code>.
+         This replaces the buddy's file storage, including the saved photo. Settings and shortcuts stay.</p>
+      <input id="fsFile" type="file" accept=".bin">
+      <progress id="fsBar" value="0" max="100" hidden></progress>
+      <div class="row end"><button id="fsGo">Upload web pages</button></div>
     </div>
     <div class="card">
       <h2>Device</h2>

@@ -60,7 +60,14 @@ void settingsLoad() {
   gCfg.eyeShape    = prefs.getUChar("eyes", 0);
   if (gCfg.eyeShape > 2) gCfg.eyeShape = 0;
   gCfg.mouth       = prefs.getBool("mouth", true);
-  gCfg.face        = faceClamp(prefs.getUChar("face", FACE_CLASSIC));
+  {
+    uint8_t packed[FACE_COUNT];
+    memset(packed, 0xFF, sizeof packed);      // faces added later keep their default
+    size_t n = prefs.isKey("fstyle") ? prefs.getBytesLength("fstyle") : 0;
+    if (n > 0 && n <= sizeof packed) prefs.getBytes("fstyle", packed, n);
+    gCfg.face = faceMigrate(prefs.getUChar("face", FACE_CLASSIC), packed);
+    for (int i = 0; i < FACE_COUNT; i++) gCfg.faceStyle[i] = faceStyleUnpack(i, packed[i]);
+  }
   gCfg.accent      = prefs.getUInt("accent", ACCENT_DEFAULT) & 0xFFFFFF;
   if (!accentVisible(gCfg.accent)) gCfg.accent = ACCENT_DEFAULT;
   gCfg.photoDim    = photoDimClamp(prefs.getUChar("pdim", PHOTO_DIM_DEFAULT));
@@ -118,6 +125,11 @@ void settingsSave() {
   prefs.putUChar("eyes", gCfg.eyeShape);
   prefs.putBool("mouth", gCfg.mouth);
   prefs.putUInt("accent", gCfg.accent);
+  {
+    uint8_t packed[FACE_COUNT];
+    for (int i = 0; i < FACE_COUNT; i++) packed[i] = faceStylePack(gCfg.faceStyle[i]);
+    prefs.putBytes("fstyle", packed, sizeof packed);
+  }
   prefs.putUChar("pdim", gCfg.photoDim);
   prefs.putBool("wx", gCfg.weatherOn);
   prefs.putFloat("wlat", gCfg.wLat);

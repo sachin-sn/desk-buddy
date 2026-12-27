@@ -5,30 +5,154 @@
 #include "check.h"
 #include "facegeom.h"
 #include "faceids.h"
+#include "facestyle.h"
 #include "photo.h"
+#include "scene.h"
+#include "fsimage.h"
+#include "art_data.h"
+#include "../../src/art_data.cpp"
 
 using namespace facegeom;
 
 int main() {
   // ---- ids and names
-  CHECK_EQ(FACE_COUNT, 6);
+  CHECK_EQ(FACE_COUNT, 17);
   std::set<std::string> keys, titles;
   for (int i = 0; i < FACE_COUNT; i++) {
+    if (faceRetired(i)) continue;
     CHECK(strlen(faceKey(i)) > 2);
     CHECK(strlen(faceTitle(i)) > 2);
     CHECK(strlen(faceBlurb(i)) > 20);
     keys.insert(faceKey(i));
     titles.insert(faceTitle(i));
   }
-  CHECK_EQ(keys.size(), (size_t)FACE_COUNT);       // every face has its own thumbnail name and title
-  CHECK_EQ(titles.size(), (size_t)FACE_COUNT);
+  CHECK_EQ(keys.size(), (size_t)FACE_COUNT - 4);       // every face has its own thumbnail name and title
+  CHECK_EQ(titles.size(), (size_t)FACE_COUNT - 4);
   CHECK(faceIdOk(0));
   CHECK(faceIdOk(FACE_COUNT - 1));
+  CHECK(!faceIdOk(FACE_ANALOG) && !faceIdOk(FACE_MINIMAL) && !faceIdOk(FACE_ROLL) && !faceIdOk(FACE_OWL));
+  CHECK_EQ(faceClamp(FACE_OWL), FACE_CLASSIC);
   CHECK(!faceIdOk(FACE_COUNT));
   CHECK(!faceIdOk(-1));
   CHECK_EQ(faceClamp(3), 3);
   CHECK_EQ(faceClamp(99), FACE_CLASSIC);           // an unknown saved value falls back to the classic face
   CHECK_EQ(faceClamp(-4), FACE_CLASSIC);
+
+  // ---- customisation: every face has a valid default, and nothing it cannot do survives
+  for (int f = 0; f < FACE_COUNT; f++) {
+    FaceStyle d = faceStyleDefault(f);
+    CHECK(faceHasStyle(f, d.style));
+    CHECK(faceHasStyle(f, STYLE_ANALOG) || faceHasStyle(f, STYLE_DIGITAL));
+    for (int b = 0; b < 256; b++) {
+      FaceStyle s = faceStyleUnpack(f, (uint8_t)b);
+      CHECK(faceHasStyle(f, s.style) && s.marks < MARKS_COUNT && s.font < FONT_COUNT);
+    }
+    CHECK_EQ(faceStylePack(faceStyleUnpack(f, faceStylePack(d))), faceStylePack(d));
+    CHECK_EQ(faceStylePack(faceStyleUnpack(f, 0xFF)), faceStylePack(d));     // never saved -> default
+  }
+  CHECK(faceHasStyle(FACE_CLASSIC, STYLE_ANALOG) && faceHasStyle(FACE_CLASSIC, STYLE_DIGITAL));
+  CHECK(!faceHasStyle(FACE_CAT, STYLE_DIGITAL));
+  CHECK(!faceHasMarks(FACE_TACHO));
+  CHECK(!faceHasFont(FACE_CAT));
+  CHECK(faceHasFont(FACE_VILLAGE));
+  CHECK(faceHasLooks(FACE_CLASSIC) && !faceHasLooks(FACE_PHOTO));
+  CHECK_EQ(faceStyleDefault(FACE_CLASSIC).style, STYLE_DIGITAL);           // the looks from before stay as they were
+  FaceStyle roman = {STYLE_ANALOG, MARKS_ROMAN, FONT_PIXEL, 1, 1};
+  CHECK_EQ(faceStyleFix(FACE_CAT, roman).marks, MARKS_ROMAN);
+  CHECK_EQ(faceStyleFix(FACE_CAT, roman).font, FONT_CLASSIC);
+  CHECK_EQ(faceStyleFix(FACE_CAT, roman).minimal, 0);
+  CHECK_EQ(faceStyleUnpack(FACE_CLASSIC, faceStylePack(roman)).minimal, 1);
+  CHECK_EQ(faceStyleUnpack(FACE_CLASSIC, faceStylePack(roman)).rolling, 1);
+  CHECK_EQ(dialFromKey("minimal"), 1);
+  CHECK_EQ(motionFromKey("rolling"), 1);
+  CHECK_EQ(motionFromKey("x"), -1);
+
+  // ---- a saved face that no longer exists moves to the matching Classic look
+  {
+    uint8_t p[FACE_COUNT];
+    memset(p, 0xFF, sizeof p);
+    CHECK_EQ(faceMigrate(FACE_MINIMAL, p), FACE_CLASSIC);
+    FaceStyle s = faceStyleUnpack(FACE_CLASSIC, p[FACE_CLASSIC]);
+    CHECK(s.style == STYLE_ANALOG && s.minimal == 1 && s.marks == MARKS_TICKS);
+    memset(p, 0xFF, sizeof p);
+    p[FACE_ROLL] = 1 | (FONT_PIXEL << 3);
+    CHECK_EQ(faceMigrate(FACE_ROLL, p), FACE_CLASSIC);
+    s = faceStyleUnpack(FACE_CLASSIC, p[FACE_CLASSIC]);
+    CHECK(s.style == STYLE_DIGITAL && s.rolling == 1 && s.font == FONT_PIXEL);
+    memset(p, 0xFF, sizeof p);
+    p[FACE_ANALOG] = MARKS_ROMAN << 1;
+    CHECK_EQ(faceMigrate(FACE_ANALOG, p), FACE_CLASSIC);
+    s = faceStyleUnpack(FACE_CLASSIC, p[FACE_CLASSIC]);
+    CHECK(s.style == STYLE_ANALOG && s.minimal == 0 && s.marks == MARKS_ROMAN);
+    CHECK_EQ(faceMigrate(FACE_OWL, p), FACE_CLASSIC);
+    CHECK_EQ(faceMigrate(FACE_CAT, p), FACE_CAT);
+  }
+  for (int i = 0; i < FONT_COUNT; i++) CHECK_EQ(fontFromKey(fontKey(i)), i);
+  for (int i = 0; i < MARKS_COUNT; i++) CHECK_EQ(marksFromKey(marksKey(i)), i);
+  CHECK_EQ(styleFromKey("digital"), STYLE_DIGITAL);
+  CHECK_EQ(fontFromKey("comic"), -1);
+  CHECK_EQ(marksFromKey(nullptr), -1);
+
+  // ---- village: rises on the left, sets on the right, sun 6-18 and moon 18-6
+  CHECK(scene::isDay(6) && scene::isDay(17) && !scene::isDay(18) && !scene::isDay(5));
+  CHECK(scene::skyProgress(6, 0) == 0.f && scene::skyProgress(18, 0) == 0.f);
+  CHECK(scene::skyProgress(12, 0) == 0.5f && scene::skyProgress(0, 0) == 0.5f);
+  CHECK(scene::skyX(0.f) < 40 && scene::skyX(1.f) > 200);
+  CHECK(scene::skyY(0.5f) < scene::skyY(0.f) && scene::skyY(0.5f) < scene::skyY(1.f));
+  for (int m = 0; m < 24 * 60; m++) {
+    float p = scene::skyProgress(m / 60, m % 60);
+    CHECK(p >= 0.f && p < 1.f);
+  }
+
+  // ---- village paintings and the animals' objects
+  CHECK_EQ(scene::villagePhase(6, 30), scene::PHASE_SUNRISE);
+  CHECK_EQ(scene::villagePhase(12, 0), scene::PHASE_DAY);
+  CHECK_EQ(scene::villagePhase(18, 15), scene::PHASE_SUNSET);
+  CHECK_EQ(scene::villagePhase(22, 42), scene::PHASE_NIGHT);
+  CHECK_EQ(scene::villagePhase(5, 29), scene::PHASE_NIGHT);
+  CHECK_STR(scene::phaseName(12, 0), "MIDDAY");
+  CHECK_STR(scene::phaseName(15, 0), "DAY");
+  CHECK_EQ(scene::hourItemRadius(0.f, 180.f), 80);
+  CHECK_EQ(scene::hourItemRadius(0.f, 354.f), 50);          // nearly on top of each other
+
+  CHECK_EQ(scene::orbitRadius(0.f, 180.f, 72, 18), 72);
+  CHECK_EQ(scene::orbitRadius(359.f, 6.f, 72, 18), 54);
+
+  // ---- every built-in picture unpacks to exactly its size and stays inside its palette
+  static uint16_t screen[240 * 240];
+  const Art* all[] = {&art_dog_hour, &art_dog_minute, &art_cat_minute, &art_monkey_hour, &art_monkey_minute, &art_leaf,
+                      &art_village_sunrise, &art_village_day, &art_village_sunset, &art_village_night,
+                      &art_planet_earth, &art_planet_moon, &art_planet_mars, &art_planet_jupiter, &art_planet_saturn,
+                      &art_planet_solar, &art_moon_obj, &art_earth_sat, &art_lunar_sat, &art_rock_moon, &art_phobos,
+                      &art_rock_mars, &art_io, &art_rock_trojan, &art_titan, &art_rock_ring, &art_voyager1, &art_voyager2};
+  for (const Art* a : all) CHECK(art::blit(screen, *a, 0, 0, true));
+  static uint8_t alpha[140 * 140 * 3];
+  CHECK(art::unpackAlpha(alpha, art_voyager2));
+  art::radialFill(screen, art_bg_earth);
+  for (int i = 0; i < 12; i++) {
+    for (const Art* a : {CAT_POSES[i], DOG_POSES[i], MONKEY_POSES[i], CAT_HOURS[i]}) {
+      CHECK(a->w > 0 && a->w <= 140 && a->h > 0 && a->h <= 140);
+      CHECK(art::blit(screen, *a, -20, 230, true));         // partly off the screen is clipped, not written outside
+    }
+  }
+  const uint16_t pal[2] = {0x0000, 0xFFFF};
+  const uint8_t tooLong[2] = {130, 1}, short_[2] = {0, 1}, badColour[3] = {1, 1, 7};
+  Art bad = {2, 1, pal, 2, tooLong, 2};
+  CHECK(!art::blit(screen, bad, 0, 0, false));
+  bad.data = short_;
+  CHECK(!art::blit(screen, bad, 0, 0, false));             // one pixel short
+  bad.data = badColour; bad.len = 3;
+  CHECK(!art::blit(screen, bad, 0, 0, false));
+
+  // ---- only a littlefs image may be written over the web pages
+  {
+    uint8_t head[20] = {0};
+    CHECK(!looksLikeFsImage(head, sizeof head));
+    memcpy(head + 8, "littlefs", 8);
+    CHECK(looksLikeFsImage(head, sizeof head));
+    CHECK(!looksLikeFsImage(head, 15));
+    CHECK(!looksLikeFsImage(nullptr, 20));
+  }
 
   // ---- accent colour
   uint32_t c = 0;

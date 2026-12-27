@@ -403,6 +403,12 @@ $('#calAgenda').addEventListener('click', ev => guarded(ev.target, async () => {
     : [h('li', { class: 'muted', text: a.valid ? 'No upcoming events.' : 'Nothing fetched yet.' })]));
 }));
 
+$('#helperThis').addEventListener('click', ev => guarded(ev.target, async () => {
+  const { ip } = await api('/api/whoami');
+  if (/iPhone|iPad|Android/.test(navigator.userAgent)) return toast(`This is your phone (${ip}). Open this page on the Mac.`, 'bad');
+  $('#helperHost').value = ip;
+  toast(`Filled in ${ip} - press Save`, 'good');
+}));
 $('#helperSave').addEventListener('click', ev => guarded(ev.target, async () => {
   await api('/api/settings', { helperHost: $('#helperHost').value.trim(), helperPort: +$('#helperPort').value || 8765 });
   toast('Saved', 'good');
@@ -413,14 +419,10 @@ $('#helperSave').addEventListener('click', ev => guarded(ev.target, async () => 
 async function showToken() {
   const t = await api('/api/token');
   $('#token').value = t.token;
-  const cfg = { token: t.token, port: +$('#helperPort').value || 8765, deviceUrl: `http://${t.host}.local` };
-  const pre = $('#helperCfg');
-  pre.textContent = '// helper/config.json\n' + JSON.stringify(cfg, null, 2);
-  pre.hidden = false;
   $('#tokenShow').textContent = 'Hide';
 }
 $('#tokenShow').addEventListener('click', ev => guarded(ev.target, async () => {
-  if (ev.target.textContent === 'Hide') { $('#token').value = ''; $('#helperCfg').hidden = true; ev.target.textContent = 'Show'; return; }
+  if (ev.target.textContent === 'Hide') { $('#token').value = ''; ev.target.textContent = 'Show'; return; }
   await showToken();
 }));
 $('#tokenCopy').addEventListener('click', ev => guarded(ev.target, async () => {
@@ -429,10 +431,41 @@ $('#tokenCopy').addEventListener('click', ev => guarded(ev.target, async () => {
   catch (_) { $('#token').select(); toast('Press Ctrl/Cmd+C to copy'); }
 }));
 $('#tokenRegen').addEventListener('click', ev => guarded(ev.target, async () => {
-  if (!confirm('Make a new token? The Mac helper will stop working until you paste the new token into its config.json.')) return;
+  if (!confirm('Make a new token? The Mac helper will stop working until you give it a new config.json.')) return;
   await api('/api/settings', { regenToken: true });
   await showToken();
   toast('New token created', 'good');
+}));
+// "id = App name" or "id = https://link" -> an actions.json entry. Only these two kinds: no commands.
+function setupActions(lines) {
+  const out = {};
+  for (const line of lines.map(l => l.trim()).filter(Boolean)) {
+    const at = line.indexOf('=');
+    const id = line.slice(0, at).trim(), what = line.slice(at + 1).trim();
+    if (at < 1 || !MAC_ID.test(id) || !what) throw new Error(`Write each line as id = App name or link: "${line}"`);
+    if (/^https?:\/\//i.test(what)) out[id] = { type: 'url', url: new URL(what).href };
+    else if (what.startsWith('-') || what.includes('://')) throw new Error(`Only app names and http(s) links: "${line}"`);
+    else out[id] = { type: 'open', app: what };
+  }
+  return out;
+}
+$('#setupMake').addEventListener('click', ev => guarded(ev.target, async () => {
+  const picked = [...document.querySelectorAll('#setupPick input:checked')].map(i => i.value);
+  const actions = setupActions([...picked, ...$('#setupMore').value.split('\n')]);
+  if (!Object.keys(actions).length) return toast('Choose at least one action', 'bad');
+  const t = await api('/api/token');
+  const { ip } = await api('/api/status');
+  const cfg = { token: t.token, port: +$('#helperPort').value || 8765, deviceUrl: `http://${t.host}.local`,
+    statsEverySec: 10, notifyApps: [], ...(ip ? { allowFrom: [ip] } : {}) };
+  const res = await fetch('/helper-bundle.sh', { cache: 'no-store' });
+  if (!res.ok) return toast('The helper is missing: upload littlefs.bin again', 'bad');
+  // The quoted heredoc stops the shell expanding anything; JSON never puts the end marker on its own line.
+  const put = (name, data) => `cat > "$DIR/${name}" <<'DESKBUDDY_EOF'\n${JSON.stringify(data, null, 2)}\nDESKBUDDY_EOF\n`;
+  const script = (await res.text()).replace('\n#__BUDDY_CONFIG__\n', () => '\n' + put('config.json', cfg) + put('actions.json', actions));
+  URL.revokeObjectURL($('#setupSh').href);
+  $('#setupSh').href = URL.createObjectURL(new Blob([script], { type: 'text/x-shellscript' }));
+  $('#setupPreview').textContent = '// actions.json\n' + JSON.stringify(actions, null, 2);
+  $('#setupOut').hidden = false;
 }));
 $('#testMacGo').addEventListener('click', ev => guarded(ev.target, async () => {
   const id = $('#testMac').value.trim();
@@ -602,6 +635,7 @@ function fillFaces() {
     class: 'face' + (f.id === c.face ? ' on' : ''), type: 'button', role: 'radio', 'aria-checked': f.id === c.face ? 'true' : 'false',
     title: f.about, onclick: () => chooseFace(f.id),
   }, h('img', { src: 'faces/' + f.key + '.png', alt: '', width: 96, height: 96 }), h('span', { text: f.name }))));
+  fillFaceOpts();
   const acc = (c.accent || '#00D1FF').toUpperCase();
   $('#faceAccent').value = acc.toLowerCase();
   $('#faceSwatches').replaceChildren(...SWATCHES.map(col => h('button', {
@@ -611,6 +645,39 @@ function fillFaces() {
   $('#photoDim').value = c.photoDim; $('#oPhotoDim').textContent = c.photoDim;
   $('#cropDim').style.setProperty('--dim', c.photoDim / 100);
   $('#photoRemove').disabled = !c.hasPhoto;
+}
+
+// Customisation is saved per face; each face only offers what it can do.
+function fillFaceOpts() {
+  const f = (S.cfg.faces || []).find(x => x.id === S.cfg.face);
+  $('#faceOpts').hidden = !f || !f.modes;
+  if (!f || !f.modes) return;
+  $('#faceOptsTitle').textContent = 'Customise ' + f.name;
+  const row = (sel, show, key, list) => {
+    $(sel).hidden = !show;
+    $(sel).querySelector('.chips').replaceChildren(...(show ? list : []).map(o => h('button', {
+      class: 'chip' + (f[key] === o.key ? ' on' : ''), type: 'button', role: 'radio', 'aria-checked': f[key] === o.key ? 'true' : 'false',
+      onclick: () => saveStyle(f.id, key, o.key), text: o.name,
+    })));
+  };
+  const modes = [{ key: 'analog', name: 'Analog' }, { key: 'digital', name: 'Digital' }].filter(m => f.modes.includes(m.key));
+  const marks = f.hasMarks && f.mode === 'analog';
+  const font = f.mode === 'digital';
+  row('#optMode', modes.length > 1, 'mode', modes);
+  row('#optDial', !!f.dial && f.mode === 'analog', 'dial', S.cfg.dialList || []);
+  row('#optMarks', marks, 'marks', S.cfg.markList || []);
+  row('#optMotion', !!f.motion && f.mode === 'digital', 'motion', S.cfg.motionList || []);
+  row('#optFont', font, 'font', S.cfg.fontList || []);
+  $('#optNone').hidden = modes.length > 1 || marks || font;
+}
+
+async function saveStyle(id, key, value) {
+  await guarded(null, async () => {
+    await api('/api/settings', { faceStyle: { face: id, [key]: value } });
+    S.cfg.faces.find(x => x.id === id)[key] = value;
+    fillFaceOpts();
+    toast('Saved - tap the buddy to see it', 'good');
+  });
 }
 
 async function chooseFace(id) {
@@ -866,17 +933,12 @@ async function waitForDevice() {
 }
 
 // ------------------------------------------------------------------ firmware tab
-$('#fwGo').addEventListener('click', ev => guarded(ev.target, async () => {
-  const f = $('#fwFile').files[0];
-  if (!f) return toast('Choose a firmware.bin first', 'bad');
-  const magic = new Uint8Array(await f.slice(0, 1).arrayBuffer())[0];
-  if (magic !== 0xE9 || f.size < 100000) return toast('That does not look like an ESP32 firmware image', 'bad');
-  if (!confirm(`Install ${f.name} (${Math.round(f.size / 1024)} KB)? The buddy restarts afterwards.`)) return;
-  const bar = $('#fwBar');
+// Sends one image to the buddy with a progress bar.
+function sendImage(url, field, file, bar) {
   bar.hidden = false; bar.value = 0;
-  await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
-    x.open('POST', '/update');
+    x.open('POST', url);
     x.setRequestHeader('X-Buddy', '1');
     x.upload.onprogress = e => { if (e.lengthComputable) bar.value = e.loaded / e.total * 100; };
     x.onload = () => {
@@ -887,9 +949,28 @@ $('#fwGo').addEventListener('click', ev => guarded(ev.target, async () => {
     };
     x.onerror = () => reject(new Error('connection lost during upload'));
     const fd = new FormData();
-    fd.append('firmware', f, f.name);
+    fd.append(field, file, file.name);
     x.send(fd);
   });
+}
+
+$('#fwGo').addEventListener('click', ev => guarded(ev.target, async () => {
+  const f = $('#fwFile').files[0];
+  if (!f) return toast('Choose a firmware.bin first', 'bad');
+  const magic = new Uint8Array(await f.slice(0, 1).arrayBuffer())[0];
+  if (magic !== 0xE9 || f.size < 100000) return toast('That does not look like an ESP32 firmware image', 'bad');
+  if (!confirm(`Install ${f.name} (${Math.round(f.size / 1024)} KB)? The buddy restarts afterwards.`)) return;
+  await sendImage('/update', 'firmware', f, $('#fwBar'));
+  toast('Installed - restarting…', 'good');
+  waitForDevice();
+}));
+
+$('#fsGo').addEventListener('click', ev => guarded(ev.target, async () => {
+  const f = $('#fsFile').files[0];
+  if (!f) return toast('Choose a littlefs.bin first', 'bad');
+  if (await f.slice(8, 16).text() !== 'littlefs') return toast('That does not look like a littlefs.bin image', 'bad');
+  if (!confirm(`Replace the web pages with ${f.name}? The saved photo is erased and the buddy restarts.`)) return;
+  await sendImage('/update/pages', 'pages', f, $('#fsBar'));
   toast('Installed - restarting…', 'good');
   waitForDevice();
 }));

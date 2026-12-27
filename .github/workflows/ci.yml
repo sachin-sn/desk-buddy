@@ -57,9 +57,13 @@ jobs:
         run: pip install platformio
       - name: Build
         run: pio run
+      - name: Build the web pages image
+        run: pio run -t buildfs
       - name: Show size
         run: pio run -t size || true
       - uses: actions/upload-artifact@v4
         with:
           name: firmware
-          path: .pio/build/crowpanel/firmware.bin
+          path: |
+            .pio/build/crowpanel/firmware.bin
+            .pio/build/crowpanel/littlefs.bin

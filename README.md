@@ -14,6 +14,41 @@ Built for **macOS**. The buddy shows up as a normal Bluetooth keyboard (so short
 
 > **Status: read this first.** The firmware compiles with the ESP32-S3 toolchain and all the logic that can be tested without hardware is tested, but **it has not been run on a real board yet**. See [What has and has not been verified](#what-has-and-has-not-been-verified). The first-boot checklist is milestone M0 in [docs/BACKLOG.md](docs/BACKLOG.md).
 
+## Clock faces
+
+Pick one in the web editor under **Settings -> Clock face**, then customise it. Each face keeps its own choices.
+
+| Face | Clock | What you can change | How it tells the time |
+|---|---|---|---|
+| Classic | analog or digital | analog: detailed or minimal dial, hour marks; digital: still or rolling digits, font | hands or digits, with date, weather and next meeting |
+| Photo | analog or digital | hour marks (analog) or font (digital) | hands or digits over your photo |
+| Tacho | analog | - | needle for seconds, digits for the time |
+| Village | analog or digital | hour marks or font | painted clock tower: sunrise, day, sunset and night scenes, a sun (6-18) or moon (18-6) crossing left to right |
+| Solar system | analog | hour marks | Voyager 1 = hour, Voyager 2 = minute, the planets go round the sun |
+| Earth, Moon, Mars, Jupiter, Saturn | analog | hour marks | a moon or satellite = hour, a satellite or asteroid = minute (below) |
+| Cat, Dog, Monkey | analog | hour marks | a new pose every hour; one object marks the hour, another the minute (below) |
+
+| Planet | Hour | Minute |
+|---|---|---|
+| Earth | the Moon | satellite |
+| Moon | lunar satellite | asteroid |
+| Mars | Phobos | asteroid |
+| Jupiter | Io | Trojan asteroid |
+| Saturn | Titan | ring asteroid |
+
+| Animal | Hour | Minute |
+|---|---|---|
+| Cat | ball of wool (a different colour each hour) | glass of milk |
+| Dog | bone | ball |
+| Monkey | small banana | big banana |
+
+Hour marks: numbers, Roman or ticks. Fonts: Classic, Stencil, Bubble, Handwritten, Pixel.
+Updating needs both the firmware and the web pages: `pio run -t upload` and `pio run -t uploadfs` over USB, or over WiFi upload `firmware.bin` and then `littlefs.bin` (`pio run -t buildfs`) on the editor's Firmware tab. If the editor on the buddy is too old to have that button, open `http://buddy.local/pages`.
+
+The space, village and animal faces show the day and date (for example Sun 27) at the bottom.
+
+The space, animal and village pictures come from the sheets in `tools/art/ref/`. After changing one, run `python3 tools/art/make_art.py`.
+
 ## What you need
 
 - The CrowPanel 1.28" ESP32-S3 display and a **USB-C data cable** (some cables only charge)
@@ -60,6 +95,10 @@ node buddy-helper.js --init        # paste the access token from http://buddy.lo
 node buddy-helper.js --check       # lists the actions it will allow
 ./install-launchagent.sh           # start at login, restart if it stops
 ```
+
+The easiest way is from the buddy itself: **Calendar & Mac -> Mac setup** downloads one script, `desk-buddy-setup.sh`, with the helper, your config and your actions. Run `bash ~/Downloads/desk-buddy-setup.sh`, then delete it (it holds the key). It installs into `~/DeskBuddy`; only Node.js is needed. After changing files in `helper/`, run `node tools/make_helper_bundle.js`. On a work computer, get your IT team's approval before installing anything.
+
+The buddy and the helper encrypt and authenticate every message (AES-256-GCM, with a key made from the access token, which is never sent) and refuse old or repeated ones. Both need a correct clock. Add `"allowFrom": ["<buddy IP>"]` to `config.json` to answer only your buddy. Update the helper and the firmware together: older versions cannot talk to newer ones.
 
 Then, in the web editor under **Calendar & Mac -> Mac helper**, enter your Mac's address (the helper prints it when it starts; it looks like `Sachins-MacBook.local`, or use the IP address) and press Save. Use *Run on Mac* with an action id such as `vscode` to test.
 
@@ -181,7 +220,8 @@ src/            firmware (C++, Arduino framework)
   ui.cpp          modes, input, alerts, LEDs     (core 1, never blocks)
   net.cpp web.cpp WiFi, setup portal, web API    (core 0)
   calendar.cpp helper_client.cpp hid.cpp         calendar fetch, Mac helper client, BLE keyboard
-  faces.cpp       the six clock faces            faceids.h facegeom.h photo.h (pure)   photostore.cpp  the saved photo
+  faces*.cpp      the clock faces (17)           faceids.h facestyle.h facegeom.h scene.h photo.h (pure)   photostore.cpp  the saved photo
+  fonts/          digit fonts for the digital faces (OFL, see fonts/LICENSES.md)
 data/www/       web editor (plain HTML/JS/CSS, served from flash)
 helper/         Mac helper (Node, no dependencies) + LaunchAgent installer
 google/         Apps Script calendar proxy

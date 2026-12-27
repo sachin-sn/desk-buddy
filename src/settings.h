@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include "faceids.h"
+#include "facestyle.h"
 #include "passkey.h"
 #include "wifilist.h"
 
@@ -29,6 +30,7 @@ struct Settings {
 
   uint8_t  face       = FACE_CLASSIC;    // clock face, see faceids.h
   uint32_t accent     = ACCENT_DEFAULT;  // 0xRRGGBB highlight colour of the faces
+  FaceStyle faceStyle[FACE_COUNT] = {};       // analog/digital, hour marks and digit font of each face
   uint8_t  photoDim   = PHOTO_DIM_DEFAULT;   // percent the Photo face darkens the picture
 
   bool    weatherOn   = false;   // show the weather on the clock and the weather screen

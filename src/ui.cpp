@@ -142,6 +142,7 @@ static void clockFrame(uint32_t now) {
   v.nextColor = col;
   v.nowMs = now;
   v.face = gCfg.face;
+  v.style = gCfg.faceStyle[faceClamp(gCfg.face)];
   v.accent = gCfg.accent;
   v.photoDim = gCfg.photoDim;
   clockRefresh(v);

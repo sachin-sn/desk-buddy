@@ -5,6 +5,7 @@
 #include "state.h"
 #include "countdown.h"
 #include "agenda.h"
+#include "facestyle.h"
 
 enum Mode : uint8_t {
   MODE_BUDDY = 0, MODE_CLOCK, MODE_SHORTCUTS, MODE_TIMER, MODE_AGENDA, MODE_WEATHER,   // swipe carousel, in this order
@@ -37,6 +38,7 @@ struct ClockView {
   uint32_t        nextColor;
   uint32_t        nowMs;        // millis(): drives the animations
   uint8_t         face;         // FaceId
+  FaceStyle       style;        // that face's analog/digital, marks and font
   uint32_t        accent;       // 0xRRGGBB
   uint8_t         photoDim;     // percent
 };

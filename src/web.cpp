@@ -3,12 +3,15 @@
 #include <WiFi.h>
 #include <LittleFS.h>
 #include <Update.h>
+#include "fsimage.h"
+#include "pages_page.h"
 #include <ArduinoJson.h>
 #include <esp_system.h>
 #include <new>
 #include <time.h>
 #include "faceids.h"
 #include "helper_client.h"
+#include "link.h"
 #include "hid.h"
 #include "keycombo.h"
 #include "layout.h"
@@ -27,12 +30,12 @@ static WebServer server(80);
 //
 // Two ways in:
 //   Basic admin:<password>   the web editor in a browser
-//   Bearer <api token>       the Mac helper (only for the few endpoints that allow it)
+//   The Mac helper does not log in: its messages are encrypted with a key made from the access token (link.h).
 //
 // Browsers attach cached Basic credentials to cross-site requests, so every state-changing request
 // that relies on Basic auth must also carry an X-Buddy header. A web page on another origin cannot add
 // that header without a CORS preflight, and this server never answers preflights.
-enum AuthKind { A_NONE, A_BASIC, A_BEARER };
+enum AuthKind { A_NONE, A_BASIC };
 
 static uint8_t  authFails = 0;
 static uint32_t lockUntil = 0;
@@ -45,8 +48,6 @@ static bool sameToken(const String& a, const String& b) {      // constant time 
 }
 
 static AuthKind checkAuth() {
-  String h = server.header("Authorization");
-  if (h.startsWith("Bearer ")) return sameToken(h.substring(7), gCfg.apiToken) ? A_BEARER : A_NONE;
   if (!gCfg.adminPass.isEmpty() && server.authenticate("admin", gCfg.adminPass.c_str())) return A_BASIC;
   return A_NONE;
 }
@@ -65,17 +66,16 @@ static void sendErr(int code, const String& msg) {
   sendJson(d, code);
 }
 
-static bool requireAuth(bool allowBearer = false) {
+static bool requireAuth() {
   if ((int32_t)(millis() - lockUntil) < 0) { sendErr(429, "too many failed attempts, wait 30 seconds"); return false; }
   AuthKind k = checkAuth();
-  if (k == A_BEARER && allowBearer) { authFails = 0; return true; }
   if (k == A_BASIC) {
     if (server.method() == HTTP_POST && !server.hasHeader("X-Buddy")) { sendErr(403, "missing X-Buddy header"); return false; }
     authFails = 0;
     return true;
   }
   if (server.hasHeader("Authorization") && ++authFails >= 6) { lockUntil = millis() + 30000; authFails = 0; logEvent("web: 6 wrong passwords in a row, locked out for 30 s"); }
-  if (gCfg.adminPass.isEmpty() && !allowBearer) sendErr(403, "no admin password set - redo the WiFi setup");
+  if (gCfg.adminPass.isEmpty()) sendErr(403, "no admin password set - redo the WiFi setup");
   else server.requestAuthentication(BASIC_AUTH, "Buddy");
   return false;
 }
@@ -157,6 +157,14 @@ static const char* calStateName(uint8_t s) {
   }
 }
 
+// The address of whoever has the editor open, so the Mac helper can be set up without looking it up.
+static void handleWhoami() {
+  if (!requireAuth()) return;
+  JsonDocument d;
+  d["ip"] = server.client().remoteIP().toString();
+  sendJson(d);
+}
+
 static void handleStatus() {
   NetStatus n;
   portENTER_CRITICAL(&gMux); n = gNet; portEXIT_CRITICAL(&gMux);
@@ -223,11 +231,33 @@ static void handleSettingsGet() {
   d["photoVer"] = photoCurrent().ver;
   JsonArray faces = d["faces"].to<JsonArray>();               // the web editor builds its picker from this list
   for (int i = 0; i < FACE_COUNT; i++) {
+    if (faceRetired(i)) continue;
     JsonObject o = faces.add<JsonObject>();
     o["id"] = i;
     o["key"] = faceKey(i);
     o["name"] = faceTitle(i);
     o["about"] = faceBlurb(i);
+    FaceStyle st = gCfg.faceStyle[i];
+    JsonArray modes = o["modes"].to<JsonArray>();
+    for (int m = 0; m < STYLE_COUNT; m++) if (faceHasStyle(i, m)) modes.add(styleKey(m));
+    o["hasMarks"] = faceHasMarks(i);
+    o["mode"] = styleKey(st.style);
+    o["marks"] = marksKey(st.marks);
+    o["font"] = fontKey(st.font);
+    if (faceHasLooks(i)) {
+      o["dial"] = dialKey(st.minimal);
+      o["motion"] = motionKey(st.rolling);
+    }
+  }
+  JsonArray ml = d["markList"].to<JsonArray>();
+  for (int i = 0; i < MARKS_COUNT; i++) { JsonObject o = ml.add<JsonObject>(); o["key"] = marksKey(i); o["name"] = marksName(i); }
+  JsonArray fl = d["fontList"].to<JsonArray>();
+  for (int i = 0; i < FONT_COUNT; i++) { JsonObject o = fl.add<JsonObject>(); o["key"] = fontKey(i); o["name"] = fontName(i); }
+  JsonArray dl = d["dialList"].to<JsonArray>();
+  JsonArray tl = d["motionList"].to<JsonArray>();
+  for (int i = 0; i < 2; i++) {
+    JsonObject o = dl.add<JsonObject>(); o["key"] = dialKey(i); o["name"] = dialName(i);
+    JsonObject m = tl.add<JsonObject>(); m["key"] = motionKey(i); m["name"] = motionName(i);
   }
   d["calSet"] = !gCfg.calUrl.isEmpty();          // the URL carries a secret, so it is never sent back
   d["helperHost"] = gCfg.helperHost;
@@ -268,7 +298,7 @@ static void handleToken() {
 }
 
 static void handleAgenda() {
-  if (!requireAuth(true)) return;
+  if (!requireAuth()) return;
   Agenda a;
   portENTER_CRITICAL(&gMux); a = gAgenda; portEXIT_CRITICAL(&gMux);
   JsonDocument d;
@@ -336,6 +366,23 @@ static void handleSettingsPost() {
   }
   if (d["eyeShape"].is<int>() && (d["eyeShape"].as<int>() < 0 || d["eyeShape"].as<int>() > 2)) return sendErr(400, "unknown eye shape");
   if (d["face"].is<int>() && !faceIdOk(d["face"].as<int>())) return sendErr(400, "unknown clock face");
+  if (!d["faceStyle"].isNull()) {            // {"face":0,"mode":"digital","marks":"roman","font":"pixel"}; all but face optional
+    JsonVariant st = d["faceStyle"];
+    if (!st["face"].is<int>() || !faceIdOk(st["face"].as<int>())) return sendErr(400, "unknown clock face");
+    uint8_t f = (uint8_t)st["face"].as<int>();
+    if (st["mode"].is<const char*>()) {
+      int m = styleFromKey(st["mode"].as<const char*>());
+      if (m < 0 || !faceHasStyle(f, m)) return sendErr(400, "this face cannot show that kind of clock");
+    }
+    if (st["marks"].is<const char*>() && (marksFromKey(st["marks"].as<const char*>()) < 0 || !faceHasMarks(f)))
+      return sendErr(400, "this face cannot use those hour marks");
+    if (st["font"].is<const char*>() && (fontFromKey(st["font"].as<const char*>()) < 0 || !faceHasFont(f)))
+      return sendErr(400, "this face cannot use that font");
+    if (st["dial"].is<const char*>() && (dialFromKey(st["dial"].as<const char*>()) < 0 || !faceHasLooks(f)))
+      return sendErr(400, "this face has no such dial");
+    if (st["motion"].is<const char*>() && (motionFromKey(st["motion"].as<const char*>()) < 0 || !faceHasLooks(f)))
+      return sendErr(400, "this face has no such digit motion");
+  }
   if (d["accent"].is<const char*>()) {
     uint32_t ac;
     if (!colorParse(d["accent"].as<const char*>(), ac)) return sendErr(400, "colour must look like #00D1FF");
@@ -374,6 +421,17 @@ static void handleSettingsPost() {
   if (d["mouth"].is<bool>())      gCfg.mouth = d["mouth"].as<bool>();
   bool faceChanged = false;
   if (d["face"].is<int>() && gCfg.face != d["face"].as<int>()) { gCfg.face = (uint8_t)d["face"].as<int>(); faceChanged = true; }
+  if (!d["faceStyle"].isNull()) {
+    JsonVariant st = d["faceStyle"];
+    uint8_t f = (uint8_t)st["face"].as<int>();
+    FaceStyle s = gCfg.faceStyle[f];
+    if (st["mode"].is<const char*>())  s.style = (uint8_t)styleFromKey(st["mode"].as<const char*>());
+    if (st["marks"].is<const char*>()) s.marks = (uint8_t)marksFromKey(st["marks"].as<const char*>());
+    if (st["font"].is<const char*>())  s.font  = (uint8_t)fontFromKey(st["font"].as<const char*>());
+    if (st["dial"].is<const char*>())   s.minimal = (uint8_t)dialFromKey(st["dial"].as<const char*>());
+    if (st["motion"].is<const char*>()) s.rolling = (uint8_t)motionFromKey(st["motion"].as<const char*>());
+    gCfg.faceStyle[f] = faceStyleFix(f, s);
+  }
   if (d["accent"].is<const char*>()) { uint32_t ac; colorParse(d["accent"].as<const char*>(), ac); gCfg.accent = ac; }
   if (d["photoDim"].is<int>())    gCfg.photoDim = photoDimClamp(d["photoDim"].as<int>());
   if (d["bleHid"].is<bool>() && gCfg.bleHid != d["bleHid"].as<bool>()) { gCfg.bleHid = d["bleHid"].as<bool>(); reboot = true; }
@@ -420,11 +478,11 @@ static void handleTest() {
   sendErr(400, "send {\"hid\":...} or {\"mac\":...}");
 }
 
-// The Mac helper pushes CPU and RAM here (Bearer token) so the buddy can get cranky when the Mac is busy.
+// The Mac helper pushes CPU and RAM here (encrypted) so the buddy can get cranky when the Mac is busy.
 static void handleStats() {
-  if (!requireAuth(true)) return;
   JsonDocument d;
-  if (deserializeJson(d, server.arg("plain"))) return sendErr(400, "invalid JSON");
+  const char* why;
+  if (!linkOpen("POST /api/stats", server.arg("plain"), d, &why)) return sendErr(401, why);
   portENTER_CRITICAL(&gMux);
   gMac.cpu = constrain((float)(d["cpu"] | 0.0f), 0.0f, 100.0f);
   gMac.ram = constrain((float)(d["ram"] | 0.0f), 0.0f, 100.0f);
@@ -433,12 +491,12 @@ static void handleStats() {
   sendOk();
 }
 
-// The Mac helper forwards Mac notifications here (Bearer token): {"app":"Slack","title":"Priya"}.
+// The Mac helper forwards Mac notifications here (encrypted): {"app":"Slack","title":"Priya"}.
 // Only the app name and the title are shown, never the message text. Rate-limited so a chatty app cannot flood the screen.
 static void handleNotify() {
-  if (!requireAuth(true)) return;
   JsonDocument d;
-  if (deserializeJson(d, server.arg("plain"))) return sendErr(400, "invalid JSON");
+  const char* why;
+  if (!linkOpen("POST /api/notify", server.arg("plain"), d, &why)) return sendErr(401, why);
   static uint32_t lastMs = 0;
   uint32_t now = millis();
   if (lastMs && now - lastMs < 1500) return sendErr(429, "too many notifications, slow down");
@@ -483,6 +541,59 @@ static void otaDone() {
   }
   server.send(200, "application/json", "{\"ok\":true}");
   logEvent("firmware update: installed");
+  netRequestReboot();
+}
+
+// ------------------------------------------------------------------ web pages update (POST /update/pages)
+// The same as the firmware update, but into the file area. Nothing is touched until the first piece has been
+// recognised as a littlefs image. The file system is unmounted while it is being overwritten.
+static bool   fsAuth = false, fsWriting = false;
+static String fsErr;
+
+static void fsGiveUp(const String& why) {
+  if (fsWriting) { Update.abort(); LittleFS.begin(true); }     // mounts what is there, formatting if it is broken
+  fsWriting = false;
+  fsAuth = false;
+  fsErr = why;
+  if (!why.isEmpty()) logEvent("web pages update: FAILED: %s", why.c_str());
+}
+
+static void fsChunk() {
+  HTTPUpload& up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    fsErr = "";
+    fsWriting = false;
+    fsAuth = uploadAuthOk();
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    if (!fsAuth) return;
+    if (!fsWriting) {
+      if (!looksLikeFsImage(up.buf, up.currentSize)) return fsGiveUp("that is not a littlefs.bin image");
+      LittleFS.end();
+      fsWriting = true;
+      if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_SPIFFS)) return fsGiveUp(Update.errorString());
+      logEvent("web pages update: receiving the new pages");
+      netPostToast("Updating web pages...");
+    }
+    if (Update.write(up.buf, up.currentSize) != up.currentSize) fsGiveUp(Update.errorString());
+  } else if (up.status == UPLOAD_FILE_END) {
+    if (!fsAuth) return;
+    if (!fsWriting) return fsGiveUp("the file is empty");
+    if (!Update.end(true)) return fsGiveUp(Update.errorString());
+    fsWriting = false;
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    fsGiveUp("");
+  }
+}
+
+static void fsDone() {
+  bool ok = fsAuth;
+  fsAuth = false;                                   // never let a stale flag authorise a later request
+  if (!ok) {
+    if (!fsErr.isEmpty()) return sendErr(400, "update failed: " + fsErr);
+    return (void)requireAuth();
+  }
+  server.send(200, "application/json", "{\"ok\":true}");
+  logEvent("web pages update: installed");
   netRequestReboot();
 }
 
@@ -689,6 +800,7 @@ void webInit() {
   server.on("/api/wifi/connect", HTTP_POST, handleWifiConnect);
 
   server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/whoami", HTTP_GET, handleWhoami);
   server.on("/api/settings", HTTP_GET, handleSettingsGet);
   server.on("/api/layout", HTTP_GET, handleLayoutGet);
   server.on("/api/token", HTTP_GET, handleToken);
@@ -706,6 +818,8 @@ void webInit() {
   server.on("/api/power/off", HTTP_POST, []() { if (!requireAuth()) return; sendOk(); powerRequestOff(); });
   server.on("/api/reboot", HTTP_POST, []() { if (!requireAuth()) return; sendOk(); netRequestReboot(); });
   server.on("/update", HTTP_POST, otaDone, otaChunk);
+  server.on("/update/pages", HTTP_POST, fsDone, fsChunk);
+  server.on("/pages", HTTP_GET, []() { if (!requireAuth()) return; server.send_P(200, "text/html", PAGES_HTML); });
   server.on("/api/photo", HTTP_GET, handlePhotoGet);
   server.on("/api/photo", HTTP_POST, photoDone, photoChunk);
   server.on("/api/photo/delete", HTTP_POST, handlePhotoDelete);
