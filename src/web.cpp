@@ -3,6 +3,8 @@
 #include <WiFi.h>
 #include <LittleFS.h>
 #include <Update.h>
+#include "fsimage.h"
+#include "pages_page.h"
 #include <ArduinoJson.h>
 #include <esp_system.h>
 #include <new>
@@ -536,6 +538,59 @@ static void otaDone() {
   netRequestReboot();
 }
 
+// ------------------------------------------------------------------ web pages update (POST /update/pages)
+// The same as the firmware update, but into the file area. Nothing is touched until the first piece has been
+// recognised as a littlefs image. The file system is unmounted while it is being overwritten.
+static bool   fsAuth = false, fsWriting = false;
+static String fsErr;
+
+static void fsGiveUp(const String& why) {
+  if (fsWriting) { Update.abort(); LittleFS.begin(true); }     // mounts what is there, formatting if it is broken
+  fsWriting = false;
+  fsAuth = false;
+  fsErr = why;
+  if (!why.isEmpty()) logEvent("web pages update: FAILED: %s", why.c_str());
+}
+
+static void fsChunk() {
+  HTTPUpload& up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    fsErr = "";
+    fsWriting = false;
+    fsAuth = uploadAuthOk();
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    if (!fsAuth) return;
+    if (!fsWriting) {
+      if (!looksLikeFsImage(up.buf, up.currentSize)) return fsGiveUp("that is not a littlefs.bin image");
+      LittleFS.end();
+      fsWriting = true;
+      if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_SPIFFS)) return fsGiveUp(Update.errorString());
+      logEvent("web pages update: receiving the new pages");
+      netPostToast("Updating web pages...");
+    }
+    if (Update.write(up.buf, up.currentSize) != up.currentSize) fsGiveUp(Update.errorString());
+  } else if (up.status == UPLOAD_FILE_END) {
+    if (!fsAuth) return;
+    if (!fsWriting) return fsGiveUp("the file is empty");
+    if (!Update.end(true)) return fsGiveUp(Update.errorString());
+    fsWriting = false;
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    fsGiveUp("");
+  }
+}
+
+static void fsDone() {
+  bool ok = fsAuth;
+  fsAuth = false;                                   // never let a stale flag authorise a later request
+  if (!ok) {
+    if (!fsErr.isEmpty()) return sendErr(400, "update failed: " + fsErr);
+    return (void)requireAuth();
+  }
+  server.send(200, "application/json", "{\"ok\":true}");
+  logEvent("web pages update: installed");
+  netRequestReboot();
+}
+
 // ------------------------------------------------------------------ photo for the Photo clock face
 // POST /api/photo takes the 240x240 RGB565 file the web editor builds (see photo.h) as a multipart upload,
 // the same way the firmware update does, and authenticates before anything is stored.
@@ -756,6 +811,8 @@ void webInit() {
   server.on("/api/power/off", HTTP_POST, []() { if (!requireAuth()) return; sendOk(); powerRequestOff(); });
   server.on("/api/reboot", HTTP_POST, []() { if (!requireAuth()) return; sendOk(); netRequestReboot(); });
   server.on("/update", HTTP_POST, otaDone, otaChunk);
+  server.on("/update/pages", HTTP_POST, fsDone, fsChunk);
+  server.on("/pages", HTTP_GET, []() { if (!requireAuth()) return; server.send_P(200, "text/html", PAGES_HTML); });
   server.on("/api/photo", HTTP_GET, handlePhotoGet);
   server.on("/api/photo", HTTP_POST, photoDone, photoChunk);
   server.on("/api/photo/delete", HTTP_POST, handlePhotoDelete);

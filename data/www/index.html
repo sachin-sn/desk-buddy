@@ -247,10 +247,18 @@
       <h2>Firmware update</h2>
       <p>Installed: <b id="fwNow">?</b></p>
       <p class="muted">Build with <code>pio run</code>, then choose <code>.pio/build/crowpanel/firmware.bin</code>. The buddy restarts by itself.
-         The web pages you are looking at update with <code>pio run -t uploadfs</code> over USB.</p>
+         This updates the firmware only; the web pages are below.</p>
       <input id="fwFile" type="file" accept=".bin">
       <progress id="fwBar" value="0" max="100" hidden></progress>
       <div class="row end"><button id="fwGo">Upload and install</button></div>
+    </div>
+    <div class="card">
+      <h2>Web pages update</h2>
+      <p class="muted">Build with <code>pio run -t buildfs</code>, then choose <code>.pio/build/crowpanel/littlefs.bin</code>.
+         This replaces the buddy's file storage, including the saved photo. Settings and shortcuts stay.</p>
+      <input id="fsFile" type="file" accept=".bin">
+      <progress id="fsBar" value="0" max="100" hidden></progress>
+      <div class="row end"><button id="fsGo">Upload web pages</button></div>
     </div>
     <div class="card">
       <h2>Device</h2>

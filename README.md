@@ -43,7 +43,7 @@ Pick one in the web editor under **Settings -> Clock face**, then customise it. 
 | Monkey | small banana | big banana |
 
 Hour marks: numbers, Roman or ticks. Fonts: Classic, Stencil, Bubble, Handwritten, Pixel.
-Updating needs both `pio run -t upload` and `pio run -t uploadfs`.
+Updating needs both the firmware and the web pages: `pio run -t upload` and `pio run -t uploadfs` over USB, or over WiFi upload `firmware.bin` and then `littlefs.bin` (`pio run -t buildfs`) on the editor's Firmware tab. If the editor on the buddy is too old to have that button, open `http://buddy.local/pages`.
 
 The space, animal and village pictures come from the sheets in `tools/art/ref/`. After changing one, run `python3 tools/art/make_art.py`.
 

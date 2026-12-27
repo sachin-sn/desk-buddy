@@ -900,17 +900,12 @@ async function waitForDevice() {
 }
 
 // ------------------------------------------------------------------ firmware tab
-$('#fwGo').addEventListener('click', ev => guarded(ev.target, async () => {
-  const f = $('#fwFile').files[0];
-  if (!f) return toast('Choose a firmware.bin first', 'bad');
-  const magic = new Uint8Array(await f.slice(0, 1).arrayBuffer())[0];
-  if (magic !== 0xE9 || f.size < 100000) return toast('That does not look like an ESP32 firmware image', 'bad');
-  if (!confirm(`Install ${f.name} (${Math.round(f.size / 1024)} KB)? The buddy restarts afterwards.`)) return;
-  const bar = $('#fwBar');
+// Sends one image to the buddy with a progress bar.
+function sendImage(url, field, file, bar) {
   bar.hidden = false; bar.value = 0;
-  await new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
-    x.open('POST', '/update');
+    x.open('POST', url);
     x.setRequestHeader('X-Buddy', '1');
     x.upload.onprogress = e => { if (e.lengthComputable) bar.value = e.loaded / e.total * 100; };
     x.onload = () => {
@@ -921,9 +916,28 @@ $('#fwGo').addEventListener('click', ev => guarded(ev.target, async () => {
     };
     x.onerror = () => reject(new Error('connection lost during upload'));
     const fd = new FormData();
-    fd.append('firmware', f, f.name);
+    fd.append(field, file, file.name);
     x.send(fd);
   });
+}
+
+$('#fwGo').addEventListener('click', ev => guarded(ev.target, async () => {
+  const f = $('#fwFile').files[0];
+  if (!f) return toast('Choose a firmware.bin first', 'bad');
+  const magic = new Uint8Array(await f.slice(0, 1).arrayBuffer())[0];
+  if (magic !== 0xE9 || f.size < 100000) return toast('That does not look like an ESP32 firmware image', 'bad');
+  if (!confirm(`Install ${f.name} (${Math.round(f.size / 1024)} KB)? The buddy restarts afterwards.`)) return;
+  await sendImage('/update', 'firmware', f, $('#fwBar'));
+  toast('Installed - restarting…', 'good');
+  waitForDevice();
+}));
+
+$('#fsGo').addEventListener('click', ev => guarded(ev.target, async () => {
+  const f = $('#fsFile').files[0];
+  if (!f) return toast('Choose a littlefs.bin first', 'bad');
+  if (await f.slice(8, 16).text() !== 'littlefs') return toast('That does not look like a littlefs.bin image', 'bad');
+  if (!confirm(`Replace the web pages with ${f.name}? The saved photo is erased and the buddy restarts.`)) return;
+  await sendImage('/update/pages', 'pages', f, $('#fsBar'));
   toast('Installed - restarting…', 'good');
   waitForDevice();
 }));

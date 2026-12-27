@@ -8,6 +8,7 @@
 #include "facestyle.h"
 #include "photo.h"
 #include "scene.h"
+#include "fsimage.h"
 #include "art_data.h"
 #include "../../src/art_data.cpp"
 
@@ -142,6 +143,16 @@ int main() {
   CHECK(!art::blit(screen, bad, 0, 0, false));             // one pixel short
   bad.data = badColour; bad.len = 3;
   CHECK(!art::blit(screen, bad, 0, 0, false));
+
+  // ---- only a littlefs image may be written over the web pages
+  {
+    uint8_t head[20] = {0};
+    CHECK(!looksLikeFsImage(head, sizeof head));
+    memcpy(head + 8, "littlefs", 8);
+    CHECK(looksLikeFsImage(head, sizeof head));
+    CHECK(!looksLikeFsImage(head, 15));
+    CHECK(!looksLikeFsImage(nullptr, 20));
+  }
 
   // ---- accent colour
   uint32_t c = 0;
