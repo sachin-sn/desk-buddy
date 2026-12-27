@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 out = sys.argv[1] if len(sys.argv) > 1 else "out"
 names = ["mood_normal", "mood_happy", "mood_tired", "mood_angry", "mood_surprised", "mood_sleep",
-         "look_right_up", "blink_mid"]
+         "mood_focus", "mood_dizzy", "mood_wink", "mood_love", "mood_tongue", "eyes_round", "eyes_square", "look_right_up", "blink_mid"]
 cols, size, pad = 4, 240, 12
 rows = (len(names) + cols - 1) // cols
 sheet = Image.new("RGB", (cols * (size + pad) + pad, rows * (size + pad + 18) + pad), (32, 34, 40))

@@ -35,6 +35,7 @@ bool buddyFrame(uint32_t nowMs, const BuddyView& v) {
   lastFrame = nowMs;
 
   eng.setMood(v.mood);
+  eng.setStyle((eyes::EyeShape)v.eyeShape, v.mouth);
   eng.update(nowMs);
   eyes::draw(*spr, eng, (uint16_t)0);
 

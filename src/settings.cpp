@@ -52,6 +52,9 @@ void settingsLoad() {
   gCfg.clockSecs   = prefs.getUChar("cto", 15);
   gCfg.ledOn       = prefs.getBool("led", true);
   gCfg.bleHid      = prefs.getBool("ble", true);
+  gCfg.eyeShape    = prefs.getUChar("eyes", 0);
+  if (gCfg.eyeShape > 2) gCfg.eyeShape = 0;
+  gCfg.mouth       = prefs.getBool("mouth", true);
   gCfg.face        = faceClamp(prefs.getUChar("face", FACE_CLASSIC));
   gCfg.accent      = prefs.getUInt("accent", ACCENT_DEFAULT) & 0xFFFFFF;
   if (!accentVisible(gCfg.accent)) gCfg.accent = ACCENT_DEFAULT;
@@ -94,6 +97,8 @@ void settingsSave() {
   prefs.putBool("led", gCfg.ledOn);
   prefs.putBool("ble", gCfg.bleHid);
   prefs.putUChar("face", gCfg.face);
+  prefs.putUChar("eyes", gCfg.eyeShape);
+  prefs.putBool("mouth", gCfg.mouth);
   prefs.putUInt("accent", gCfg.accent);
   prefs.putUChar("pdim", gCfg.photoDim);
   prefs.putBool("wx", gCfg.weatherOn);

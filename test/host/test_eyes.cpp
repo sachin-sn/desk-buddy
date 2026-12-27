@@ -37,6 +37,41 @@ int main() {
   in.hour = 15;      CHECK_EQ(chooseMood(in), NORMAL);                // idle in daytime is not tired
   CHECK(inSleepWindow(10, 9, 17) && !inSleepWindow(8, 9, 17) && !inSleepWindow(5, 5, 5));   // non-wrapping window, empty window
 
+  in = MoodInput(); in.hour = 15; in.justTouched = true; in.dizzy = true;
+  CHECK_EQ(chooseMood(in), DIZZY);                                    // spinning the knob beats being touched
+  in = MoodInput(); in.hour = 15; in.timing = true;
+  CHECK_EQ(chooseMood(in), FOCUS);
+
+  // ---- antics: only while nothing is going on, and they end ----
+  {
+    Engine e(3);
+    uint32_t now = 100; e.update(now);
+    bool seen = false;
+    for (int i = 0; i < 6000; i++) { now += 33; e.update(now); if (e.shown() != NORMAL) seen = true; }
+    CHECK(seen);
+    e.setMood(ANGRY);
+    for (int i = 0; i < 6000; i++) { now += 33; e.update(now); CHECK(e.shown() == ANGRY); }
+  }
+
+  // ---- every expression, shape and mouth setting stays on the round screen ----
+  for (int shape = 0; shape < EYE_SHAPE_COUNT; shape++) for (int mouth = 0; mouth < 2; mouth++) for (int m = 0; m < MOOD_COUNT; m++) {
+    Engine e(4);
+    e.setStyle((EyeShape)shape, mouth != 0);
+    uint32_t now = 100; e.update(now);
+    e.setMood((Mood)m);
+    for (float gx = -1; gx <= 1; gx += 2) for (float gy = -1; gy <= 1; gy += 2) {
+      e.lookAt(gx, gy, now, 100000);
+      for (int i = 0; i < 60; i++) { now += 33; e.update(now); }
+      HostCanvas d; draw(d, e, kBg);
+      int worst = 0;
+      for (int y = 0; y < 240; y++) for (int x = 0; x < 240; x++) if (d.get(x, y) != kBg) {
+        int r2 = (x - 120) * (x - 120) + (y - 120) * (y - 120);
+        if (r2 > worst) worst = r2;
+      }
+      CHECK(worst < 119 * 119);
+    }
+  }
+
   // ---- animation ----
   {
     Engine e(7);
