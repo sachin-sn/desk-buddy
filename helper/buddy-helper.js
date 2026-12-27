@@ -5,7 +5,7 @@
  *
  * A small local web service with no dependencies (Node 18+). The buddy calls it over your home network:
  *
- *   GET  /health                 -> {ok:true,...}
+ *   GET  /health                 -> {ok:true}
  *   POST /action {"id":"vscode"} -> runs the action called "vscode" from actions.json
  *   POST /notify {"title","body"} -> shows a macOS notification
  *
@@ -18,7 +18,9 @@
  *   - The buddy only ever sends an action *id*. What the id does lives in actions.json on this Mac,
  *     so a leaked token can trigger your own short list of actions, never arbitrary commands.
  *   - Commands are started without a shell (argv arrays), so nothing in a request can be interpreted as shell code.
- *   - Requests need "Authorization: Bearer <token>", and are refused unless they come from your local network.
+ *   - Messages in both directions are encrypted and authenticated (link.js) with a key made from the token.
+ *     The token is never sent, and old or repeated messages are refused.
+ *   - Requests are refused unless they come from your local network and, with "allowFrom", from your buddy.
  *   - Small body limit, request rate limit, and a lockout after repeated wrong tokens.
  *
  * Usage:  node buddy-helper.js --help
@@ -28,9 +30,9 @@ const net = require('node:net');
 const os = require('node:os');
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const readline = require('node:readline');
 const { startNotifications } = require('./notifications');
+const link = require('./link');
 const { spawn, execFile } = require('node:child_process');
 
 const VERSION = '0.1.0';
@@ -58,12 +60,6 @@ function isLanAddress(addr) {
   return false;
 }
 
-function sameSecret(a, b) {
-  const ha = crypto.createHash('sha256').update(String(a)).digest();
-  const hb = crypto.createHash('sha256').update(String(b)).digest();
-  return crypto.timingSafeEqual(ha, hb);
-}
-
 // ------------------------------------------------------------------ config + actions
 function validateConfig(raw, baseDir = __dirname) {
   const errors = [];
@@ -88,8 +84,13 @@ function validateConfig(raw, baseDir = __dirname) {
     const ok = Array.isArray(c.notifyApps) && c.notifyApps.length <= 50 && c.notifyApps.every(a => typeof a === 'string' && /^(\*|[A-Za-z0-9._-]{1,100})$/.test(a));
     if (ok) notifyApps = c.notifyApps; else errors.push('notifyApps: a list of app ids such as ["com.tinyspeck.slackmacgap"], or ["*"] for every app');
   }
+  let allowFrom = [];
+  if (c.allowFrom !== undefined) {
+    if (Array.isArray(c.allowFrom) && c.allowFrom.length <= 8 && c.allowFrom.every(a => typeof a === 'string' && net.isIP(a))) allowFrom = c.allowFrom;
+    else errors.push('allowFrom: a list of IP addresses, e.g. your buddy\'s ["192.168.1.40"]');
+  }
   const actionsFile = path.resolve(baseDir, typeof c.actionsFile === 'string' && c.actionsFile ? c.actionsFile : 'actions.json');
-  return { errors, config: { token: c.token, port, bind, deviceUrl, statsEverySec: every, notifyApps, actionsFile } };
+  return { errors, config: { token: c.token, port, bind, deviceUrl, statsEverySec: every, notifyApps, allowFrom, actionsFile } };
 }
 
 function isStr(v, max = 200) { return typeof v === 'string' && v.length > 0 && v.length <= max; }
@@ -202,6 +203,8 @@ function readJson(req) {
 function createServer({ config, actions, run, log = () => {}, now = Date.now }) {
   const hits = [];
   const fails = { n: 0, firstAt: 0, until: 0 };
+  const open = link.createOpener(link.deriveKey(config.token), { now });
+  const allow = config.allowFrom || [];
 
   function reply(res, code, obj) {
     const body = JSON.stringify(obj);
@@ -214,26 +217,33 @@ function createServer({ config, actions, run, log = () => {}, now = Date.now }) 
     try {
       if (!isLanAddress(ip)) { log(`refused ${ip}: not on the local network`); return reply(res, 403, { ok: false, error: 'local network only' }); }
 
+      if (allow.length && !allow.includes(ip.replace(/^::ffff:/, ''))) {
+        log(`refused ${ip}: not in "allowFrom" (did your buddy get a new IP address?)`);
+        return reply(res, 403, { ok: false, error: 'address not allowed' });
+      }
+
       const t = now();
       while (hits.length && t - hits[0] > RATE_WINDOW_MS) hits.shift();
       if (hits.length >= RATE_MAX) return reply(res, 429, { ok: false, error: 'slow down' });
       hits.push(t);
-      if (t < fails.until) return reply(res, 429, { ok: false, error: 'locked after too many wrong tokens' });
-
-      const h = req.headers.authorization || '';
-      if (!h.startsWith('Bearer ') || !sameSecret(h.slice(7), config.token)) {
-        if (!fails.firstAt || t - fails.firstAt > FAIL_LOCK_MS) { fails.firstAt = t; fails.n = 0; }
-        if (++fails.n >= FAIL_MAX) { fails.until = t + FAIL_LOCK_MS; fails.n = 0; fails.firstAt = 0; log(`locked for ${FAIL_LOCK_MS / 1000}s after repeated wrong tokens from ${ip}`); }
-        return reply(res, 401, { ok: false, error: 'bad token' });
-      }
-      fails.n = 0; fails.firstAt = 0;
+      if (t < fails.until) return reply(res, 429, { ok: false, error: 'locked after too many wrong keys' });
 
       const url = new URL(req.url, 'http://x');
-      if (req.method === 'GET' && url.pathname === '/health') {
-        return reply(res, 200, { ok: true, version: VERSION, host: os.hostname(), actions: Object.keys(actions).length });
+      if (req.method === 'GET' && url.pathname === '/health') return reply(res, 200, { ok: true });
+      if (req.method !== 'POST' || (url.pathname !== '/action' && url.pathname !== '/notify')) return reply(res, 404, { ok: false, error: 'not found' });
+
+      const m = open(`POST ${url.pathname}`, await readJson(req));
+      if (!m.ok) {
+        if (m.forged) {
+          if (!fails.firstAt || t - fails.firstAt > FAIL_LOCK_MS) { fails.firstAt = t; fails.n = 0; }
+          if (++fails.n >= FAIL_MAX) { fails.until = t + FAIL_LOCK_MS; fails.n = 0; fails.firstAt = 0; log(`locked for ${FAIL_LOCK_MS / 1000}s after repeated wrong keys from ${ip}`); }
+        }
+        return reply(res, 401, { ok: false, error: m.error });
       }
-      if (req.method === 'POST' && url.pathname === '/action') {
-        const body = await readJson(req);
+      fails.n = 0; fails.firstAt = 0;
+      const body = m.data;
+
+      if (url.pathname === '/action') {
         const id = body && body.id;
         if (typeof id !== 'string' || !ID_RE.test(id)) return reply(res, 400, { ok: false, error: 'missing or invalid id' });
         const a = actions[id];
@@ -243,13 +253,9 @@ function createServer({ config, actions, run, log = () => {}, now = Date.now }) 
         log(`action ${id} -> ${r.ok ? (r.running ? 'started' : 'ok') : 'FAILED ' + r.error}`);
         return reply(res, r.ok ? 200 : 500, r.ok ? { ok: true } : { ok: false, error: r.error });
       }
-      if (req.method === 'POST' && url.pathname === '/notify') {
-        const body = await readJson(req);
-        const r = await run(notifyArgv(body && body.title, body && body.body), { timeoutMs: 5000 });
-        log(`notify "${clean(body && body.title, 60)}" -> ${r.ok ? 'ok' : 'FAILED ' + r.error}`);
-        return reply(res, r.ok ? 200 : 500, r.ok ? { ok: true } : { ok: false, error: r.error });
-      }
-      return reply(res, 404, { ok: false, error: 'not found' });
+      const r = await run(notifyArgv(body && body.title, body && body.body), { timeoutMs: 5000 });
+      log(`notify "${clean(body && body.title, 60)}" -> ${r.ok ? 'ok' : 'FAILED ' + r.error}`);
+      return reply(res, r.ok ? 200 : 500, r.ok ? { ok: true } : { ok: false, error: r.error });
     } catch (e) {
       return reply(res, e.status || 500, { ok: false, error: e.status ? e.message : 'internal error' });
     }
@@ -295,11 +301,11 @@ function readRam() {
 
 function pushStats(deviceUrl, token, stats) {
   return new Promise(resolve => {
-    const body = JSON.stringify({ cpu: Math.round(stats.cpu * 10) / 10, ram: Math.round(stats.ram * 10) / 10 });
+    const body = link.seal(link.deriveKey(token), 'POST /api/stats', { cpu: Math.round(stats.cpu * 10) / 10, ram: Math.round(stats.ram * 10) / 10 });
     const u = new URL('/api/stats', deviceUrl);
     const req = http.request({
       hostname: u.hostname, port: u.port || 80, path: u.pathname, method: 'POST', timeout: 2500,
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
     }, res => { res.resume(); resolve(res.statusCode === 200); });
     req.on('timeout', () => { req.destroy(); resolve(false); });
     req.on('error', () => resolve(false));
@@ -309,11 +315,11 @@ function pushStats(deviceUrl, token, stats) {
 
 function pushNote(deviceUrl, token, note) {
   return new Promise(resolve => {
-    const body = JSON.stringify({ app: note.app, title: note.title });
+    const body = link.seal(link.deriveKey(token), 'POST /api/notify', { app: note.app, title: note.title });
     const u = new URL('/api/notify', deviceUrl);
     const req = http.request({
       hostname: u.hostname, port: u.port || 80, path: u.pathname, method: 'POST', timeout: 2500,
-      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body), Authorization: `Bearer ${token}` },
+      headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body) },
     }, res => { res.resume(); resolve(res.statusCode === 200); });
     req.on('timeout', () => { req.destroy(); resolve(false); });
     req.on('error', () => resolve(false));

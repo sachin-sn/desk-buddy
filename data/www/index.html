@@ -115,12 +115,42 @@
         <button id="tokenCopy" class="ghost">Copy</button>
         <button id="tokenRegen" class="ghost danger">New token</button>
       </div>
-      <pre id="helperCfg" class="code" hidden></pre>
 
       <h3>Test an action</h3>
       <div class="row">
         <input id="testMac" class="grow" placeholder="action id, e.g. vscode" spellcheck="false">
         <button id="testMacGo" class="ghost">Run on Mac</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Mac setup</h2>
+      <p class="muted"><b>Work computer?</b> Get your IT team's approval first. The helper listens on the network and opens apps when the buddy asks.</p>
+      <p class="muted">Choose what the buddy may open. These files can only open apps and links, never run commands.</p>
+      <div id="setupPick">
+        <label><input type="checkbox" value="vscode=Visual Studio Code" checked> Visual Studio Code</label>
+        <label><input type="checkbox" value="terminal=Terminal" checked> Terminal</label>
+        <label><input type="checkbox" value="chrome=Google Chrome" checked> Google Chrome</label>
+        <label><input type="checkbox" value="github=https://github.com" checked> GitHub</label>
+        <label><input type="checkbox" value="calendar=https://calendar.google.com"> Google Calendar</label>
+      </div>
+      <label>More, one per line<textarea id="setupMore" rows="3" placeholder="slack = Slack&#10;docs = https://docs.google.com" spellcheck="false"></textarea></label>
+      <div class="row end"><button id="setupMake">Make setup files</button></div>
+      <div id="setupOut" hidden>
+        <p class="muted">Copy <code>config.json</code> only on a WiFi you trust: it holds the key.</p>
+        <div class="row"><a id="setupCfg" class="btn" download="config.json">Download config.json</a><a id="setupAct" class="btn" download="actions.json">Download actions.json</a></div>
+        <pre id="setupPreview" class="code"></pre>
+        <h3>Install, in Terminal</h3>
+        <pre class="code">brew install node
+git clone https://github.com/sachin-sn/desk-buddy.git
+cd desk-buddy/helper
+mv ~/Downloads/config.json ~/Downloads/actions.json .
+chmod 600 config.json
+node buddy-helper.js --check
+./install-launchagent.sh</pre>
+        <p class="muted">Click <b>Allow</b> if macOS asks about <code>node</code>. Then enter this Mac's address under <em>Mac helper</em> above and press Save. The helper and the buddy's firmware must come from the same version.</p>
+        <h3>Remove it</h3>
+        <pre class="code">./install-launchagent.sh --uninstall
+rm config.json actions.json</pre>
       </div>
     </div>
   </section>

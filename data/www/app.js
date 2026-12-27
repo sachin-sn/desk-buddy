@@ -419,14 +419,10 @@ $('#helperSave').addEventListener('click', ev => guarded(ev.target, async () => 
 async function showToken() {
   const t = await api('/api/token');
   $('#token').value = t.token;
-  const cfg = { token: t.token, port: +$('#helperPort').value || 8765, deviceUrl: `http://${t.host}.local` };
-  const pre = $('#helperCfg');
-  pre.textContent = '// helper/config.json\n' + JSON.stringify(cfg, null, 2);
-  pre.hidden = false;
   $('#tokenShow').textContent = 'Hide';
 }
 $('#tokenShow').addEventListener('click', ev => guarded(ev.target, async () => {
-  if (ev.target.textContent === 'Hide') { $('#token').value = ''; $('#helperCfg').hidden = true; ev.target.textContent = 'Show'; return; }
+  if (ev.target.textContent === 'Hide') { $('#token').value = ''; ev.target.textContent = 'Show'; return; }
   await showToken();
 }));
 $('#tokenCopy').addEventListener('click', ev => guarded(ev.target, async () => {
@@ -435,10 +431,38 @@ $('#tokenCopy').addEventListener('click', ev => guarded(ev.target, async () => {
   catch (_) { $('#token').select(); toast('Press Ctrl/Cmd+C to copy'); }
 }));
 $('#tokenRegen').addEventListener('click', ev => guarded(ev.target, async () => {
-  if (!confirm('Make a new token? The Mac helper will stop working until you paste the new token into its config.json.')) return;
+  if (!confirm('Make a new token? The Mac helper will stop working until you give it a new config.json.')) return;
   await api('/api/settings', { regenToken: true });
   await showToken();
   toast('New token created', 'good');
+}));
+// "id = App name" or "id = https://link" -> an actions.json entry. Only these two kinds: no commands.
+function setupActions(lines) {
+  const out = {};
+  for (const line of lines.map(l => l.trim()).filter(Boolean)) {
+    const at = line.indexOf('=');
+    const id = line.slice(0, at).trim(), what = line.slice(at + 1).trim();
+    if (at < 1 || !MAC_ID.test(id) || !what) throw new Error(`Write each line as id = App name or link: "${line}"`);
+    if (/^https?:\/\//i.test(what)) out[id] = { type: 'url', url: new URL(what).href };
+    else if (what.startsWith('-') || what.includes('://')) throw new Error(`Only app names and http(s) links: "${line}"`);
+    else out[id] = { type: 'open', app: what };
+  }
+  return out;
+}
+$('#setupMake').addEventListener('click', ev => guarded(ev.target, async () => {
+  const picked = [...document.querySelectorAll('#setupPick input:checked')].map(i => i.value);
+  const actions = setupActions([...picked, ...$('#setupMore').value.split('\n')]);
+  if (!Object.keys(actions).length) return toast('Choose at least one action', 'bad');
+  const t = await api('/api/token');
+  const { ip } = await api('/api/status');
+  const cfg = { token: t.token, port: +$('#helperPort').value || 8765, deviceUrl: `http://${t.host}.local`,
+    statsEverySec: 10, notifyApps: [], ...(ip ? { allowFrom: [ip] } : {}) };
+  for (const [link, data] of [['#setupCfg', cfg], ['#setupAct', actions]]) {
+    URL.revokeObjectURL($(link).href);
+    $(link).href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }));
+  }
+  $('#setupPreview').textContent = '// actions.json\n' + JSON.stringify(actions, null, 2);
+  $('#setupOut').hidden = false;
 }));
 $('#testMacGo').addEventListener('click', ev => guarded(ev.target, async () => {
   const id = $('#testMac').value.trim();

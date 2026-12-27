@@ -11,6 +11,7 @@
 #include <time.h>
 #include "faceids.h"
 #include "helper_client.h"
+#include "link.h"
 #include "hid.h"
 #include "keycombo.h"
 #include "layout.h"
@@ -29,12 +30,12 @@ static WebServer server(80);
 //
 // Two ways in:
 //   Basic admin:<password>   the web editor in a browser
-//   Bearer <api token>       the Mac helper (only for the few endpoints that allow it)
+//   The Mac helper does not log in: its messages are encrypted with a key made from the access token (link.h).
 //
 // Browsers attach cached Basic credentials to cross-site requests, so every state-changing request
 // that relies on Basic auth must also carry an X-Buddy header. A web page on another origin cannot add
 // that header without a CORS preflight, and this server never answers preflights.
-enum AuthKind { A_NONE, A_BASIC, A_BEARER };
+enum AuthKind { A_NONE, A_BASIC };
 
 static uint8_t  authFails = 0;
 static uint32_t lockUntil = 0;
@@ -47,8 +48,6 @@ static bool sameToken(const String& a, const String& b) {      // constant time 
 }
 
 static AuthKind checkAuth() {
-  String h = server.header("Authorization");
-  if (h.startsWith("Bearer ")) return sameToken(h.substring(7), gCfg.apiToken) ? A_BEARER : A_NONE;
   if (!gCfg.adminPass.isEmpty() && server.authenticate("admin", gCfg.adminPass.c_str())) return A_BASIC;
   return A_NONE;
 }
@@ -67,17 +66,16 @@ static void sendErr(int code, const String& msg) {
   sendJson(d, code);
 }
 
-static bool requireAuth(bool allowBearer = false) {
+static bool requireAuth() {
   if ((int32_t)(millis() - lockUntil) < 0) { sendErr(429, "too many failed attempts, wait 30 seconds"); return false; }
   AuthKind k = checkAuth();
-  if (k == A_BEARER && allowBearer) { authFails = 0; return true; }
   if (k == A_BASIC) {
     if (server.method() == HTTP_POST && !server.hasHeader("X-Buddy")) { sendErr(403, "missing X-Buddy header"); return false; }
     authFails = 0;
     return true;
   }
   if (server.hasHeader("Authorization") && ++authFails >= 6) { lockUntil = millis() + 30000; authFails = 0; logEvent("web: 6 wrong passwords in a row, locked out for 30 s"); }
-  if (gCfg.adminPass.isEmpty() && !allowBearer) sendErr(403, "no admin password set - redo the WiFi setup");
+  if (gCfg.adminPass.isEmpty()) sendErr(403, "no admin password set - redo the WiFi setup");
   else server.requestAuthentication(BASIC_AUTH, "Buddy");
   return false;
 }
@@ -300,7 +298,7 @@ static void handleToken() {
 }
 
 static void handleAgenda() {
-  if (!requireAuth(true)) return;
+  if (!requireAuth()) return;
   Agenda a;
   portENTER_CRITICAL(&gMux); a = gAgenda; portEXIT_CRITICAL(&gMux);
   JsonDocument d;
@@ -480,11 +478,11 @@ static void handleTest() {
   sendErr(400, "send {\"hid\":...} or {\"mac\":...}");
 }
 
-// The Mac helper pushes CPU and RAM here (Bearer token) so the buddy can get cranky when the Mac is busy.
+// The Mac helper pushes CPU and RAM here (encrypted) so the buddy can get cranky when the Mac is busy.
 static void handleStats() {
-  if (!requireAuth(true)) return;
   JsonDocument d;
-  if (deserializeJson(d, server.arg("plain"))) return sendErr(400, "invalid JSON");
+  const char* why;
+  if (!linkOpen("POST /api/stats", server.arg("plain"), d, &why)) return sendErr(401, why);
   portENTER_CRITICAL(&gMux);
   gMac.cpu = constrain((float)(d["cpu"] | 0.0f), 0.0f, 100.0f);
   gMac.ram = constrain((float)(d["ram"] | 0.0f), 0.0f, 100.0f);
@@ -493,12 +491,12 @@ static void handleStats() {
   sendOk();
 }
 
-// The Mac helper forwards Mac notifications here (Bearer token): {"app":"Slack","title":"Priya"}.
+// The Mac helper forwards Mac notifications here (encrypted): {"app":"Slack","title":"Priya"}.
 // Only the app name and the title are shown, never the message text. Rate-limited so a chatty app cannot flood the screen.
 static void handleNotify() {
-  if (!requireAuth(true)) return;
   JsonDocument d;
-  if (deserializeJson(d, server.arg("plain"))) return sendErr(400, "invalid JSON");
+  const char* why;
+  if (!linkOpen("POST /api/notify", server.arg("plain"), d, &why)) return sendErr(401, why);
   static uint32_t lastMs = 0;
   uint32_t now = millis();
   if (lastMs && now - lastMs < 1500) return sendErr(429, "too many notifications, slow down");

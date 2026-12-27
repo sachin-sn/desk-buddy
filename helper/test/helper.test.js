@@ -7,6 +7,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const H = require('../buddy-helper.js');
+const L = require('../link.js');
+const KEY = L.deriveKey('abcdef0123456789abcdef01');
 
 const TOKEN = 'abcdef0123456789abcdef01';
 
@@ -14,11 +16,11 @@ const TOKEN = 'abcdef0123456789abcdef01';
 function listen(server) {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server.address().port)));
 }
-function call(port, method, pathname, { token = TOKEN, body, raw, headers = {} } = {}) {
+function call(port, method, pathname, { token = TOKEN, body, raw, headers = {}, at } = {}) {
   return new Promise((resolve, reject) => {
-    const payload = raw !== undefined ? raw : body !== undefined ? JSON.stringify(body) : null;
+    const payload = raw !== undefined ? raw : body !== undefined
+      ? L.seal(token === TOKEN ? KEY : L.deriveKey(String(token)), `${method} ${pathname}`, body, { now: at }) : null;
     const h = { ...headers };
-    if (token !== null) h.Authorization = `Bearer ${token}`;
     if (payload !== null) { h['Content-Type'] = 'application/json'; h['Content-Length'] = Buffer.byteLength(payload); }
     const req = http.request({ host: '127.0.0.1', port, method, path: pathname, headers: h }, res => {
       let data = '';
@@ -141,16 +143,35 @@ test('notifyArgv keeps text out of the AppleScript source', () => {
 });
 
 // ------------------------------------------------------------------ server
-test('auth: missing or wrong token is refused, right token works', async () => {
-  await withServer({}, async port => {
-    assert.equal((await call(port, 'GET', '/health', { token: null })).status, 401);
-    assert.equal((await call(port, 'GET', '/health', { token: 'wrong-wrong-wrong-wrong' })).status, 401);
-    assert.equal((await call(port, 'GET', '/health', { headers: { Authorization: `Basic ${TOKEN}` }, token: null })).status, 401);
-    const ok = await call(port, 'GET', '/health');
-    assert.equal(ok.status, 200);
-    assert.equal(ok.json.ok, true);
-    assert.equal(ok.json.actions, 4);
+test('link: only encrypted messages made with the right key are accepted', async () => {
+  await withServer({}, async (port, calls) => {
+    const post = (o) => call(port, 'POST', '/action', o);
+    assert.equal((await post({ raw: JSON.stringify({ id: 'vscode' }) })).status, 401);                     // plain text
+    assert.equal((await post({ raw: JSON.stringify({ id: 'vscode' }), headers: { Authorization: `Bearer ${TOKEN}` } })).status, 401);   // the old way
+    assert.equal((await post({ body: { id: 'vscode' }, token: 'wrong-wrong-wrong-wrong' })).status, 401);
+    assert.equal((await post({ raw: L.seal(KEY, 'POST /notify', { id: 'vscode' }) })).status, 401);         // made for another address
+    assert.equal((await post({ body: { id: 'vscode' }, at: Date.now() - 5 * 60000 })).status, 401);        // old
+    const once = L.seal(KEY, 'POST /action', { id: 'vscode' });
+    assert.ok(!once.includes('vscode') && !once.includes(TOKEN));
+    assert.equal((await post({ raw: once })).status, 200);
+    assert.equal((await post({ raw: once })).status, 401);                                                  // replayed
+    assert.equal(calls.length, 1);
+    assert.deepEqual((await call(port, 'GET', '/health')).json, { ok: true });
   });
+});
+
+test('allowFrom: only the listed addresses are answered', async () => {
+  const server = H.createServer({ config: { token: TOKEN, allowFrom: ['192.168.9.9'] }, actions: ACTIONS, run: async () => ({ ok: true }) });
+  const port = await listen(server);
+  try { assert.equal((await call(port, 'POST', '/action', { body: { id: 'vscode' } })).status, 403); }
+  finally { await new Promise(r => server.close(r)); }
+  assert.deepEqual(H.validateConfig({ token: TOKEN, allowFrom: ['192.168.1.40'] }).config.allowFrom, ['192.168.1.40']);
+  assert.ok(H.validateConfig({ token: TOKEN, allowFrom: ['buddy.local'] }).errors.some(e => e.startsWith('allowFrom')));
+});
+
+test('link: matches the firmware test vector', () => {
+  assert.equal(L.seal(KEY, 'POST /action', { id: 'vscode' }, { now: 1800000000000, nonce: Buffer.from('000102030405060708090a0b', 'hex') }),
+    '{"v":1,"n":"AAECAwQFBgcICQoL","c":"OXRyj/lKHxD4F+BMf0k4IpDp6HzdBBbqpW0MmjI31k0Sf6X3QgN1WizL8rBwZxzgQIvejA=="}');
 });
 
 test('POST /action runs exactly the argv from actions.json', async () => {
@@ -217,13 +238,14 @@ test('rate limit: the 31st request inside 10 s is refused, then recovers', async
   });
 });
 
-test('lockout after 10 wrong tokens, even for the right token, until it expires', async () => {
+test('lockout after 10 wrong keys, even for the right key, until it expires', async () => {
   let t = 5000000;
   await withServer({ now: () => t }, async port => {
-    for (let i = 0; i < 10; i++) { assert.equal((await call(port, 'GET', '/health', { token: 'wrong-token-wrong-token' })).status, 401); t += 300; }
-    assert.equal((await call(port, 'GET', '/health')).status, 429);
+    const post = token => call(port, 'POST', '/action', { body: { id: 'vscode' }, token, at: t });
+    for (let i = 0; i < 10; i++) { assert.equal((await post('wrong-token-wrong-token')).status, 401); t += 300; }
+    assert.equal((await post(TOKEN)).status, 429);
     t += 61000;
-    assert.equal((await call(port, 'GET', '/health')).status, 200);
+    assert.equal((await post(TOKEN)).status, 200);
   });
 });
 
@@ -264,17 +286,17 @@ Pages occupied by compressor:             10000.
   assert.equal(H.parseVmStat(sample, 1), 100);
 });
 
-test('pushStats posts JSON with the bearer token to the buddy', async () => {
+test('pushStats posts an encrypted message to the buddy', async () => {
   let seen = null;
   const device = http.createServer((req, res) => {
     let b = '';
     req.on('data', c => { b += c; });
-    req.on('end', () => { seen = { method: req.method, url: req.url, auth: req.headers.authorization, body: JSON.parse(b) }; res.writeHead(200); res.end('{"ok":true}'); });
+    req.on('end', () => { seen = { method: req.method, url: req.url, auth: req.headers.authorization, body: L.createOpener(KEY)(`${req.method} ${req.url}`, JSON.parse(b)).data }; res.writeHead(200); res.end('{"ok":true}'); });
   });
   const port = await listen(device);
   try {
     assert.equal(await H.pushStats(`http://127.0.0.1:${port}`, TOKEN, { cpu: 12.345, ram: 61.04 }), true);
-    assert.deepEqual(seen, { method: 'POST', url: '/api/stats', auth: `Bearer ${TOKEN}`, body: { cpu: 12.3, ram: 61 } });
+    assert.deepEqual(seen, { method: 'POST', url: '/api/stats', auth: undefined, body: { cpu: 12.3, ram: 61 } });
   } finally { await new Promise(r => device.close(r)); }
   assert.equal(await H.pushStats(`http://127.0.0.1:${port}`, TOKEN, { cpu: 1, ram: 1 }), false);      // device gone
 });

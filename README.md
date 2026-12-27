@@ -94,6 +94,10 @@ node buddy-helper.js --check       # lists the actions it will allow
 ./install-launchagent.sh           # start at login, restart if it stops
 ```
 
+The editor can also make these files for you: **Calendar & Mac -> Mac setup**. On a work computer, get your IT team's approval before installing anything.
+
+The buddy and the helper encrypt and authenticate every message (AES-256-GCM, with a key made from the access token, which is never sent) and refuse old or repeated ones. Both need a correct clock. Add `"allowFrom": ["<buddy IP>"]` to `config.json` to answer only your buddy. Update the helper and the firmware together: older versions cannot talk to newer ones.
+
 Then, in the web editor under **Calendar & Mac -> Mac helper**, enter your Mac's address (the helper prints it when it starts; it looks like `Sachins-MacBook.local`, or use the IP address) and press Save. Use *Run on Mac* with an action id such as `vscode` to test.
 
 macOS will ask whether `node` may accept incoming connections and find devices on your local network: click **Allow**.
