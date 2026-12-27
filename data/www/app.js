@@ -403,6 +403,12 @@ $('#calAgenda').addEventListener('click', ev => guarded(ev.target, async () => {
     : [h('li', { class: 'muted', text: a.valid ? 'No upcoming events.' : 'Nothing fetched yet.' })]));
 }));
 
+$('#helperThis').addEventListener('click', ev => guarded(ev.target, async () => {
+  const { ip } = await api('/api/whoami');
+  if (/iPhone|iPad|Android/.test(navigator.userAgent)) return toast(`This is your phone (${ip}). Open this page on the Mac.`, 'bad');
+  $('#helperHost').value = ip;
+  toast(`Filled in ${ip} - press Save`, 'good');
+}));
 $('#helperSave').addEventListener('click', ev => guarded(ev.target, async () => {
   await api('/api/settings', { helperHost: $('#helperHost').value.trim(), helperPort: +$('#helperPort').value || 8765 });
   toast('Saved', 'good');

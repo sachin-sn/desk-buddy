@@ -104,7 +104,8 @@
         <label class="grow">Mac address<input id="helperHost" placeholder="Sachins-MacBook.local or 192.168.1.20" spellcheck="false"></label>
         <label class="narrow">Port<input id="helperPort" type="number" min="1" max="65535"></label>
       </div>
-      <div class="row end"><button id="helperSave">Save</button></div>
+      <p class="muted">On the Mac that runs the helper? <em>Use this computer</em> fills in its IP address. An IP can change when your router restarts; the <code>.local</code> name does not.</p>
+      <div class="row end"><button id="helperThis">Use this computer</button><button id="helperSave">Save</button></div>
 
       <h3>Access token</h3>
       <p class="muted">Goes into the helper's <code>config.json</code>. Keep it private.</p>

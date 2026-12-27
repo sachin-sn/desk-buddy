@@ -159,6 +159,14 @@ static const char* calStateName(uint8_t s) {
   }
 }
 
+// The address of whoever has the editor open, so the Mac helper can be set up without looking it up.
+static void handleWhoami() {
+  if (!requireAuth()) return;
+  JsonDocument d;
+  d["ip"] = server.client().remoteIP().toString();
+  sendJson(d);
+}
+
 static void handleStatus() {
   NetStatus n;
   portENTER_CRITICAL(&gMux); n = gNet; portEXIT_CRITICAL(&gMux);
@@ -794,6 +802,7 @@ void webInit() {
   server.on("/api/wifi/connect", HTTP_POST, handleWifiConnect);
 
   server.on("/api/status", HTTP_GET, handleStatus);
+  server.on("/api/whoami", HTTP_GET, handleWhoami);
   server.on("/api/settings", HTTP_GET, handleSettingsGet);
   server.on("/api/layout", HTTP_GET, handleLayoutGet);
   server.on("/api/token", HTTP_GET, handleToken);
