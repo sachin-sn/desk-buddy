@@ -8,6 +8,8 @@
 #include "facestyle.h"
 #include "photo.h"
 #include "scene.h"
+#include "art_data.h"
+#include "../../src/art_data.cpp"
 
 using namespace facegeom;
 
@@ -72,6 +74,37 @@ int main() {
     float p = scene::skyProgress(m / 60, m % 60);
     CHECK(p >= 0.f && p < 1.f);
   }
+
+  // ---- village paintings and the animals' objects
+  CHECK_EQ(scene::villagePhase(6, 30), scene::PHASE_SUNRISE);
+  CHECK_EQ(scene::villagePhase(12, 0), scene::PHASE_DAY);
+  CHECK_EQ(scene::villagePhase(18, 15), scene::PHASE_SUNSET);
+  CHECK_EQ(scene::villagePhase(22, 42), scene::PHASE_NIGHT);
+  CHECK_EQ(scene::villagePhase(5, 29), scene::PHASE_NIGHT);
+  CHECK_STR(scene::phaseName(12, 0), "MIDDAY");
+  CHECK_STR(scene::phaseName(15, 0), "DAY");
+  CHECK_EQ(scene::hourItemRadius(0.f, 180.f), 80);
+  CHECK_EQ(scene::hourItemRadius(0.f, 354.f), 50);          // nearly on top of each other
+
+  // ---- every built-in picture unpacks to exactly its size and stays inside its palette
+  static uint16_t screen[240 * 240];
+  const Art* all[] = {&art_dog_hour, &art_dog_minute, &art_cat_minute, &art_monkey_hour, &art_monkey_minute, &art_leaf,
+                      &art_village_sunrise, &art_village_day, &art_village_sunset, &art_village_night};
+  for (const Art* a : all) CHECK(art::blit(screen, *a, 0, 0, true));
+  for (int i = 0; i < 12; i++) {
+    for (const Art* a : {CAT_POSES[i], DOG_POSES[i], MONKEY_POSES[i], CAT_HOURS[i]}) {
+      CHECK(a->w > 0 && a->w <= 140 && a->h > 0 && a->h <= 140);
+      CHECK(art::blit(screen, *a, -20, 230, true));         // partly off the screen is clipped, not written outside
+    }
+  }
+  const uint16_t pal[2] = {0x0000, 0xFFFF};
+  const uint8_t tooLong[2] = {130, 1}, short_[2] = {0, 1}, badColour[3] = {1, 1, 7};
+  Art bad = {2, 1, pal, 2, tooLong, 2};
+  CHECK(!art::blit(screen, bad, 0, 0, false));
+  bad.data = short_;
+  CHECK(!art::blit(screen, bad, 0, 0, false));             // one pixel short
+  bad.data = badColour; bad.len = 3;
+  CHECK(!art::blit(screen, bad, 0, 0, false));
 
   // ---- accent colour
   uint32_t c = 0;

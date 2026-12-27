@@ -13,7 +13,7 @@ CFLAGS := -O1 -w $(SAN) -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -I$(
 LVSRC := $(shell find $(LV) -name '*.c')
 LVOBJ := $(patsubst $(LV)/%.c,$(BUILD)/obj/%.o,$(LVSRC)) \
          $(patsubst $(SRC)/fonts/%.c,$(BUILD)/fonts/%.o,$(wildcard $(SRC)/fonts/*.c))
-FACES := $(wildcard $(SRC)/faces*.cpp)
+FACES := $(wildcard $(SRC)/faces*.cpp) $(SRC)/art_data.cpp
 
 .PHONY: all shots thumbs clean
 all: $(BUILD)/render_faces

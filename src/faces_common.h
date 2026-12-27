@@ -155,7 +155,7 @@ inline void dText(lv_draw_ctx_t* c, int cx, int cy, const char* s, const lv_font
   d.align = LV_TEXT_ALIGN_CENTER;
   int h = lv_font_get_line_height(f);
   lv_area_t a;
-  a.x1 = cx - 40; a.x2 = cx + 40; a.y1 = cy - h / 2; a.y2 = a.y1 + h - 1;
+  a.x1 = cx - 90; a.x2 = cx + 90; a.y1 = cy - h / 2; a.y2 = a.y1 + h - 1;
   lv_draw_label(c, &d, &a, s, NULL);
 }
 

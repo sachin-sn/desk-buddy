@@ -88,11 +88,11 @@ inline const char* faceBlurb(uint8_t id) {
     case FACE_MARS: return "Phobos marks the hour, Deimos the minute and a probe the seconds.";
     case FACE_JUPITER: return "Ganymede marks the hour, Io the minute and a probe the seconds.";
     case FACE_SATURN: return "Titan marks the hour, Enceladus the minute and a probe the seconds.";
-    case FACE_VILLAGE: return "A clock tower in a village. The sun rises at 6, the moon takes over at 18.";
-    case FACE_CAT: return "Watches a ball of yarn for the minute, points a paw at the hour, swings its tail.";
+    case FACE_VILLAGE: return "A painted village with a clock tower. The sun and moon cross the sky as the day goes by.";
+    case FACE_CAT: return "A new pose every hour. The ball of wool marks the hour, the glass of milk the minute.";
     case FACE_OWL: return "Its left eye shows the hour and its right eye the minute.";
-    case FACE_DOG: return "Short front leg for the hour, long one for the minute, and a wagging tail.";
-    case FACE_MONKEY: return "Short arm for the hour, long arm for the minute, tail for the seconds.";
+    case FACE_DOG: return "A new pose every hour. The bone marks the hour, the ball the minute.";
+    case FACE_MONKEY: return "A new pose every hour. The small banana marks the hour, the big one the minute.";
   }
   return "";
 }

@@ -1,5 +1,5 @@
 #pragma once
-// The arithmetic of the scene faces: where the village's sun and moon are, what colour the sky is, and where
+// The arithmetic of the scene faces: where the village's sun and moon are, which painting shows, and where
 // the planets that are only there for looks have got to. Pure (no Arduino, no LVGL) so it is unit-tested.
 #include <math.h>
 #include <stdint.h>
@@ -17,36 +17,33 @@ inline float skyProgress(int hour, int min) {
   const int half = (DAY_TO - DAY_FROM) * 60;
   return (float)(mins % half) / (float)half;
 }
-inline int skyX(float p) { return 24 + (int)lroundf(p * 192.f); }
-inline int skyY(float p) { return 140 - (int)lroundf(sinf(p * (float)M_PI) * 108.f); }
+// the path leans right at the top, so the midday sun stands beside the tower and not behind its spire
+inline int skyX(float p) { return 34 + (int)lroundf(p * 172.f + 30.f * sinf(p * (float)M_PI)); }
+inline int skyY(float p) { return 92 - (int)lroundf(sinf(p * (float)M_PI) * 54.f); }
 
-inline uint32_t mix(uint32_t a, uint32_t b, float t) {
-  if (t <= 0.f) return a;
-  if (t >= 1.f) return b;
-  uint32_t out = 0;
-  for (int s = 0; s <= 16; s += 8) {
-    float x = (float)((a >> s) & 255), y = (float)((b >> s) & 255);
-    out |= (uint32_t)lroundf(x + (y - x) * t) << s;
+// which painting of the village to show
+enum Phase { PHASE_SUNRISE = 0, PHASE_DAY, PHASE_SUNSET, PHASE_NIGHT };
+inline int villagePhase(int hour, int min) {
+  int m = hour * 60 + min;
+  if (m >= 5 * 60 + 30 && m < 8 * 60) return PHASE_SUNRISE;
+  if (m >= 8 * 60 && m < 17 * 60) return PHASE_DAY;
+  if (m >= 17 * 60 && m < 19 * 60) return PHASE_SUNSET;
+  return PHASE_NIGHT;
+}
+inline const char* phaseName(int hour, int min) {
+  switch (villagePhase(hour, min)) {
+    case PHASE_SUNRISE: return "SUNRISE";
+    case PHASE_DAY:     return (hour >= 11 && hour < 14) ? "MIDDAY" : "DAY";
+    case PHASE_SUNSET:  return "SUNSET";
   }
-  return out;
+  return "NIGHT";
 }
 
-struct Sky { uint32_t top, low; };
-
-// night -> dawn (around 6) -> day -> dusk (around 18) -> night
-inline Sky skyColors(int hour, int min) {
-  const Sky night = {0x050A1F, 0x17244A}, dawn = {0x4A4E8C, 0xF29B5B}, day = {0x3F8FE0, 0xA8D8F5};
-  float h = (float)hour + (float)min / 60.f;
-  struct Key { float h; Sky s; };
-  const Key k[] = {{0, night}, {4.75f, night}, {6, dawn}, {7.5f, day}, {16.5f, day}, {18, dawn}, {19.25f, night}, {24, night}};
-  for (int i = 1; i < 8; i++) {
-    if (h <= k[i].h) {
-      float t = (h - k[i - 1].h) / (k[i].h - k[i - 1].h);
-      Sky r = {mix(k[i - 1].s.top, k[i].s.top, t), mix(k[i - 1].s.low, k[i].s.low, t)};
-      return r;
-    }
-  }
-  return night;
+// Where the animals' hour object sits: on the same circle as the minute one (80), unless they would be on
+// top of each other, then nearer the middle.
+inline int hourItemRadius(float hourDeg, float minDeg) {
+  float d = fabsf(fmodf(hourDeg - minDeg + 540.f, 360.f) - 180.f);
+  return d < 28.f ? 50 : 80;
 }
 
 // degrees clockwise from 12 of a body that goes round once every `period` seconds

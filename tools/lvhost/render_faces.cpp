@@ -165,6 +165,17 @@ int main(int argc, char** argv) {
     settle();
     dump(out + "/lv_roll_done.ppm");
   }
+  for (int face : {(int)FACE_CAT, (int)FACE_DOG, (int)FACE_MONKEY})
+    for (int h = 1; h <= 12; h++) {
+      char n[32]; snprintf(n, sizeof n, "pose_%s_%02d", faceKey(face), h);
+      shot(out, n, face, snapAt(h % 12, (h * 25) % 60, 0));
+    }
+  const int times[][2] = {{6, 30}, {12, 0}, {18, 15}, {22, 42}};
+  for (auto& t : times) {
+    char n[32]; snprintf(n, sizeof n, "scene_%02d%02d", t[0], t[1]);
+    shot(out, n, FACE_VILLAGE, snapAt(t[0], t[1], 0));
+  }
+
   // Partial redraws: let every face run across a minute change, then compare with a full redraw. A difference
   // means something moved without its old or new place being invalidated (a smear on the real screen).
   int smears = 0;
