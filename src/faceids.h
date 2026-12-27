@@ -7,11 +7,12 @@
 #include <string.h>
 
 enum FaceId : uint8_t {
-  FACE_CLASSIC = 0,    // big digital time, seconds ring (the original clock)
-  FACE_ANALOG,         // ticks, numerals, hour/minute hands and a gliding second hand
-  FACE_MINIMAL,        // dots, thin hands, one dot orbiting for the seconds
+  // Ids are saved on the device, so they never move. Retired ones are no longer offered (see faceRetired).
+  FACE_CLASSIC = 0,    // the everyday clock: analog (detailed or minimal) or digital (still or rolling)
+  FACE_ANALOG,         // retired: now Classic, analog, detailed
+  FACE_MINIMAL,        // retired: now Classic, analog, minimal
   FACE_TACHO,          // a tachometer: the needle counts seconds, a rev-sweep plays on the hour
-  FACE_ROLL,           // digits that roll over like a flip clock
+  FACE_ROLL,           // retired: now Classic, digital, rolling
   FACE_PHOTO,          // your own photo with the time on top
   FACE_SOLAR,          // the sun with the planets going round; two Voyagers tell the time
   FACE_EARTH,          // single planets: moons, satellites and asteroids tell the time
@@ -21,7 +22,7 @@ enum FaceId : uint8_t {
   FACE_SATURN,
   FACE_VILLAGE,        // a village with a clock tower, sun by day and moon by night
   FACE_CAT,            // animals that point at the time
-  FACE_OWL,
+  FACE_OWL,            // retired
   FACE_DOG,
   FACE_MONKEY,
   FACE_COUNT
@@ -31,10 +32,7 @@ enum FaceId : uint8_t {
 inline const char* faceKey(uint8_t id) {
   switch (id) {
     case FACE_CLASSIC: return "classic";
-    case FACE_ANALOG:  return "analog";
-    case FACE_MINIMAL: return "minimal";
     case FACE_TACHO:   return "tacho";
-    case FACE_ROLL:    return "roll";
     case FACE_PHOTO:   return "photo";
     case FACE_SOLAR: return "solar";
     case FACE_EARTH: return "earth";
@@ -44,7 +42,6 @@ inline const char* faceKey(uint8_t id) {
     case FACE_SATURN: return "saturn";
     case FACE_VILLAGE: return "village";
     case FACE_CAT: return "cat";
-    case FACE_OWL: return "owl";
     case FACE_DOG: return "dog";
     case FACE_MONKEY: return "monkey";
   }
@@ -54,10 +51,7 @@ inline const char* faceKey(uint8_t id) {
 inline const char* faceTitle(uint8_t id) {
   switch (id) {
     case FACE_CLASSIC: return "Classic";
-    case FACE_ANALOG:  return "Analogue";
-    case FACE_MINIMAL: return "Minimal";
     case FACE_TACHO:   return "Tacho";
-    case FACE_ROLL:    return "Roll";
     case FACE_PHOTO:   return "Photo";
     case FACE_SOLAR: return "Solar system";
     case FACE_EARTH: return "Earth";
@@ -67,7 +61,6 @@ inline const char* faceTitle(uint8_t id) {
     case FACE_SATURN: return "Saturn";
     case FACE_VILLAGE: return "Village";
     case FACE_CAT: return "Cat";
-    case FACE_OWL: return "Owl";
     case FACE_DOG: return "Dog";
     case FACE_MONKEY: return "Monkey";
   }
@@ -76,11 +69,8 @@ inline const char* faceTitle(uint8_t id) {
 
 inline const char* faceBlurb(uint8_t id) {
   switch (id) {
-    case FACE_CLASSIC: return "Big digital time with a seconds ring, date, weather and your next meeting.";
-    case FACE_ANALOG:  return "Hour, minute and gliding second hands over a dial with numerals.";
-    case FACE_MINIMAL: return "Dots and thin hands. A single dot circles the dial once a minute.";
+    case FACE_CLASSIC: return "Date, weather and your next meeting, as hands or digits.";
     case FACE_TACHO:   return "A tachometer. The needle counts seconds and the engine revs on the hour.";
-    case FACE_ROLL:    return "Digits roll over like a flip clock whenever the time changes.";
     case FACE_PHOTO:   return "Your own photo with the time on top. One photo, cropped to fit.";
     case FACE_SOLAR: return "The planets go round the sun. Voyager 1 marks the hour, Voyager 2 the minute.";
     case FACE_EARTH: return "The Moon marks the hour, a satellite the minute.";
@@ -90,14 +80,14 @@ inline const char* faceBlurb(uint8_t id) {
     case FACE_SATURN: return "Titan marks the hour, a ring asteroid the minute.";
     case FACE_VILLAGE: return "A painted village with a clock tower. The sun and moon cross the sky as the day goes by.";
     case FACE_CAT: return "A new pose every hour. The ball of wool marks the hour, the glass of milk the minute.";
-    case FACE_OWL: return "Its left eye shows the hour and its right eye the minute.";
     case FACE_DOG: return "A new pose every hour. The bone marks the hour, the ball the minute.";
     case FACE_MONKEY: return "A new pose every hour. The small banana marks the hour, the big one the minute.";
   }
   return "";
 }
 
-inline bool faceIdOk(int id) { return id >= 0 && id < FACE_COUNT; }
+inline bool faceRetired(int id) { return id == FACE_ANALOG || id == FACE_MINIMAL || id == FACE_ROLL || id == FACE_OWL; }
+inline bool faceIdOk(int id) { return id >= 0 && id < FACE_COUNT && !faceRetired(id); }
 inline uint8_t faceClamp(int id) { return faceIdOk(id) ? (uint8_t)id : (uint8_t)FACE_CLASSIC; }
 
 // ---- accent colour: seconds ring, second hand, needle, highlights --------------------------------------

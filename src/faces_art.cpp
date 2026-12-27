@@ -17,7 +17,7 @@ lv_img_dsc_t canvasDsc;
 struct Picture {
   lv_obj_t *img = nullptr, *rings = nullptr, *hourImg = nullptr, *minImg = nullptr, *top = nullptr;
   uint8_t   face = FACE_CAT;
-  FaceStyle style = {0, 0, 0};
+  FaceStyle style = {0, 0, 0, 0, 0};
   int       hour = 10, min = 10;
   int       drawn = -1;              // minute of the day that is on screen
 } pic;

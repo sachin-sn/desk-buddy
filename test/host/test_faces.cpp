@@ -18,16 +18,19 @@ int main() {
   CHECK_EQ(FACE_COUNT, 17);
   std::set<std::string> keys, titles;
   for (int i = 0; i < FACE_COUNT; i++) {
+    if (faceRetired(i)) continue;
     CHECK(strlen(faceKey(i)) > 2);
     CHECK(strlen(faceTitle(i)) > 2);
     CHECK(strlen(faceBlurb(i)) > 20);
     keys.insert(faceKey(i));
     titles.insert(faceTitle(i));
   }
-  CHECK_EQ(keys.size(), (size_t)FACE_COUNT);       // every face has its own thumbnail name and title
-  CHECK_EQ(titles.size(), (size_t)FACE_COUNT);
+  CHECK_EQ(keys.size(), (size_t)FACE_COUNT - 4);       // every face has its own thumbnail name and title
+  CHECK_EQ(titles.size(), (size_t)FACE_COUNT - 4);
   CHECK(faceIdOk(0));
   CHECK(faceIdOk(FACE_COUNT - 1));
+  CHECK(!faceIdOk(FACE_ANALOG) && !faceIdOk(FACE_MINIMAL) && !faceIdOk(FACE_ROLL) && !faceIdOk(FACE_OWL));
+  CHECK_EQ(faceClamp(FACE_OWL), FACE_CLASSIC);
   CHECK(!faceIdOk(FACE_COUNT));
   CHECK(!faceIdOk(-1));
   CHECK_EQ(faceClamp(3), 3);
@@ -47,17 +50,42 @@ int main() {
     CHECK_EQ(faceStylePack(faceStyleUnpack(f, 0xFF)), faceStylePack(d));     // never saved -> default
   }
   CHECK(faceHasStyle(FACE_CLASSIC, STYLE_ANALOG) && faceHasStyle(FACE_CLASSIC, STYLE_DIGITAL));
-  CHECK(!faceHasStyle(FACE_ANALOG, STYLE_DIGITAL));
-  CHECK(!faceHasStyle(FACE_ROLL, STYLE_ANALOG));
+  CHECK(!faceHasStyle(FACE_CAT, STYLE_DIGITAL));
   CHECK(!faceHasMarks(FACE_TACHO));
   CHECK(!faceHasFont(FACE_CAT));
   CHECK(faceHasFont(FACE_VILLAGE));
+  CHECK(faceHasLooks(FACE_CLASSIC) && !faceHasLooks(FACE_PHOTO));
   CHECK_EQ(faceStyleDefault(FACE_CLASSIC).style, STYLE_DIGITAL);           // the looks from before stay as they were
-  CHECK_EQ(faceStyleDefault(FACE_ANALOG).marks, MARKS_NUMBERS);
-  CHECK_EQ(faceStyleDefault(FACE_MINIMAL).marks, MARKS_TICKS);
-  FaceStyle roman = {STYLE_ANALOG, MARKS_ROMAN, FONT_PIXEL};
-  CHECK_EQ(faceStyleFix(FACE_OWL, roman).marks, MARKS_ROMAN);
-  CHECK_EQ(faceStyleFix(FACE_OWL, roman).font, FONT_CLASSIC);
+  FaceStyle roman = {STYLE_ANALOG, MARKS_ROMAN, FONT_PIXEL, 1, 1};
+  CHECK_EQ(faceStyleFix(FACE_CAT, roman).marks, MARKS_ROMAN);
+  CHECK_EQ(faceStyleFix(FACE_CAT, roman).font, FONT_CLASSIC);
+  CHECK_EQ(faceStyleFix(FACE_CAT, roman).minimal, 0);
+  CHECK_EQ(faceStyleUnpack(FACE_CLASSIC, faceStylePack(roman)).minimal, 1);
+  CHECK_EQ(faceStyleUnpack(FACE_CLASSIC, faceStylePack(roman)).rolling, 1);
+  CHECK_EQ(dialFromKey("minimal"), 1);
+  CHECK_EQ(motionFromKey("rolling"), 1);
+  CHECK_EQ(motionFromKey("x"), -1);
+
+  // ---- a saved face that no longer exists moves to the matching Classic look
+  {
+    uint8_t p[FACE_COUNT];
+    memset(p, 0xFF, sizeof p);
+    CHECK_EQ(faceMigrate(FACE_MINIMAL, p), FACE_CLASSIC);
+    FaceStyle s = faceStyleUnpack(FACE_CLASSIC, p[FACE_CLASSIC]);
+    CHECK(s.style == STYLE_ANALOG && s.minimal == 1 && s.marks == MARKS_TICKS);
+    memset(p, 0xFF, sizeof p);
+    p[FACE_ROLL] = 1 | (FONT_PIXEL << 3);
+    CHECK_EQ(faceMigrate(FACE_ROLL, p), FACE_CLASSIC);
+    s = faceStyleUnpack(FACE_CLASSIC, p[FACE_CLASSIC]);
+    CHECK(s.style == STYLE_DIGITAL && s.rolling == 1 && s.font == FONT_PIXEL);
+    memset(p, 0xFF, sizeof p);
+    p[FACE_ANALOG] = MARKS_ROMAN << 1;
+    CHECK_EQ(faceMigrate(FACE_ANALOG, p), FACE_CLASSIC);
+    s = faceStyleUnpack(FACE_CLASSIC, p[FACE_CLASSIC]);
+    CHECK(s.style == STYLE_ANALOG && s.minimal == 0 && s.marks == MARKS_ROMAN);
+    CHECK_EQ(faceMigrate(FACE_OWL, p), FACE_CLASSIC);
+    CHECK_EQ(faceMigrate(FACE_CAT, p), FACE_CAT);
+  }
   for (int i = 0; i < FONT_COUNT; i++) CHECK_EQ(fontFromKey(fontKey(i)), i);
   for (int i = 0; i < MARKS_COUNT; i++) CHECK_EQ(marksFromKey(marksKey(i)), i);
   CHECK_EQ(styleFromKey("digital"), STYLE_DIGITAL);

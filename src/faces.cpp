@@ -15,10 +15,10 @@ namespace {
 lv_obj_t* root = nullptr;           // holds the face that is showing
 int       curFace = -1;             // -1: nothing built yet
 uint32_t  curAccent = 0;
-FaceStyle curStyle = {0, 0, 0};
+FaceStyle curStyle = {0, 0, 0, 0, 0};
 uint32_t  enteredMs = 0;
 
-// ====================================================== analog hands over another face (Classic, Photo)
+// ====================================================== analog hands over another face (Photo)
 struct Overlay {
   lv_obj_t* obj = nullptr;
   uint32_t  accent = 0;
@@ -58,7 +58,7 @@ void overlayUpdate(const ClockView& v) {
   overlay.min.set(overlay.obj, minuteAngle(m, sec), 0.9f);
 }
 
-// =================================================================== 0: classic
+// =================================================================== 0: classic, digital and still
 struct Classic {
   lv_obj_t* ring = nullptr;
   Txt time, date, next, wx;
@@ -66,14 +66,6 @@ struct Classic {
 
 void classicBuild(const ClockView& v) {
   classic.ring = newRing(root, 114, 5, v.accent, 0x14181C, 60);
-  if (v.style.style == STYLE_ANALOG) {
-    overlayBuild(v);
-    classic.next = makeText(root, &lv_font_montserrat_14, v.accent, 130, 48);
-    classic.date = makeText(root, &lv_font_montserrat_14, 0x9AA0A6, 110, 28);
-    classic.wx   = makeText(root, &lv_font_montserrat_14, 0x9AA0A6, 130, -38);
-    overlayTop();
-    return;
-  }
   classic.time = makeText(root, digitFont(v.style.font), 0xFFFFFF, 200, -14);
   classic.date = makeText(root, &lv_font_montserrat_20, 0x9AA0A6, 190, 30);
   classic.next = makeText(root, &lv_font_montserrat_14, v.accent, 170, 64);
@@ -83,17 +75,17 @@ void classicBuild(const ClockView& v) {
 void classicUpdate(const ClockView& v) {
   Lines l;
   makeLines(v, l);
-  if (curStyle.style == STYLE_ANALOG) overlayUpdate(v); else classic.time.set(l.time);
-  classic.date.set(curStyle.style == STYLE_ANALOG ? l.dateShort : l.date);
+  classic.time.set(l.time);
+  classic.date.set(l.date);
   int sec = secOf(v);
   if (lv_arc_get_value(classic.ring) != sec) lv_arc_set_value(classic.ring, sec);
   classic.next.color(v.nextColor);
   classic.next.set(v.nextLine);
   classic.wx.color(l.wxColor);
-  classic.wx.set(curStyle.style == STYLE_ANALOG ? l.wxShort : l.wx);
+  classic.wx.set(l.wx);
 }
 
-// =================================================================== 1: analogue, 2: minimal
+// =================================================================== 0: classic, analog (detailed or minimal)
 struct Dial {
   lv_obj_t*     obj = nullptr;
   bool          minimal = false;
@@ -291,7 +283,7 @@ void tachoUpdate(const ClockView& v) {
   tacho.wx.set(l.wxShort);
 }
 
-// =================================================================== 4: roll
+// =================================================================== 0: classic, digital and rolling
 struct Card {
   lv_obj_t *box = nullptr, *cur = nullptr, *nxt = nullptr;
   char      shown = 0;
@@ -507,15 +499,15 @@ struct FaceOps {
 void analogBuild(const ClockView& v) { dialBuild(v, false); }
 void minimalBuild(const ClockView& v) { dialBuild(v, true); }
 
-const FaceOps FACES[] = {
-  {classicBuild, classicUpdate},    // FACE_CLASSIC
-  {analogBuild,  dialUpdate},       // FACE_ANALOG
-  {minimalBuild, dialUpdate},       // FACE_MINIMAL
-  {tachoBuild,   tachoUpdate},      // FACE_TACHO
-  {rollBuild,    rollUpdate},       // FACE_ROLL
-  {photoBuild,   photoUpdate},      // FACE_PHOTO
-};
-static_assert(FACE_PHOTO == 5 && FACE_SOLAR == 6, "faces from Solar on are drawn by faces_extra");
+// which drawing a face with this look uses
+FaceOps opsFor(uint8_t face, FaceStyle s) {
+  if (face == FACE_TACHO) return {tachoBuild, tachoUpdate};
+  if (face == FACE_PHOTO) return {photoBuild, photoUpdate};
+  if (s.style == STYLE_ANALOG) return {s.minimal ? minimalBuild : analogBuild, dialUpdate};
+  if (s.rolling) return {rollBuild, rollUpdate};
+  return {classicBuild, classicUpdate};
+}
+static_assert(FACE_PHOTO == 5 && FACE_SOLAR == 6, "faces from Solar on are drawn by faces_art");
 
 void clearRoot() {
   lv_obj_clean(root);
@@ -533,7 +525,7 @@ void facesInit(lv_obj_t* screen) {
 void clockEnter(uint32_t nowMs) {
   enteredMs = nowMs;
   if (curFace == FACE_TACHO) { tacho.revStart = nowMs; tacho.revving = true; }
-  if (curFace == FACE_ROLL) roll.first = true;       // show the digits at once, no roll on entry
+  if (curFace == FACE_CLASSIC) roll.first = true;    // show the digits at once, no roll on entry
   if (curFace == FACE_PHOTO && photoCurrent().ver != photo.shownVer) curFace = -1;   // rebuild before it is drawn
 }
 
@@ -550,9 +542,9 @@ void clockRefresh(const ClockView& v) {
       curFace = f;
       curAccent = v.accent;
       curStyle = v.style;
-      if (f < FACE_SOLAR) FACES[f].build(v); else extraBuild(f, root, v);
+      if (f < FACE_SOLAR) opsFor(f, v.style).build(v); else artBuild(f, root, v);
     }
-    if (f < FACE_SOLAR) FACES[f].update(v); else extraUpdate(f, v);
+    if (f < FACE_SOLAR) opsFor(f, curStyle).update(v); else artUpdate(v);
     if (curFace != -1) break;
   }
   if (curFace != FACE_PHOTO) photoSeen(photoCurrent().ver);

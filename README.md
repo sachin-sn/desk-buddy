@@ -20,15 +20,13 @@ Pick one in the web editor under **Settings -> Clock face**, then customise it. 
 
 | Face | Clock | What you can change | How it tells the time |
 |---|---|---|---|
-| Classic, Photo | analog or digital | hour marks (analog) or font (digital) | hands or digits, with a seconds ring |
-| Analogue, Minimal | analog | hour marks | hands |
+| Classic | analog or digital | analog: detailed or minimal dial, hour marks; digital: still or rolling digits, font | hands or digits, with date, weather and next meeting |
+| Photo | analog or digital | hour marks (analog) or font (digital) | hands or digits over your photo |
 | Tacho | analog | - | needle for seconds, digits for the time |
-| Roll | digital | font | rolling digits |
 | Village | analog or digital | hour marks or font | painted clock tower: sunrise, day, sunset and night scenes, a sun (6-18) or moon (18-6) crossing left to right |
 | Solar system | analog | hour marks | Voyager 1 = hour, Voyager 2 = minute, the planets go round the sun |
 | Earth, Moon, Mars, Jupiter, Saturn | analog | hour marks | a moon or satellite = hour, a satellite or asteroid = minute (below) |
 | Cat, Dog, Monkey | analog | hour marks | a new pose every hour; one object marks the hour, another the minute (below) |
-| Owl | analog | hour marks | left eye = hour, right eye = minute |
 
 | Planet | Hour | Minute |
 |---|---|---|

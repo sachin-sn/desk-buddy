@@ -223,6 +223,7 @@ static void handleSettingsGet() {
   d["photoVer"] = photoCurrent().ver;
   JsonArray faces = d["faces"].to<JsonArray>();               // the web editor builds its picker from this list
   for (int i = 0; i < FACE_COUNT; i++) {
+    if (faceRetired(i)) continue;
     JsonObject o = faces.add<JsonObject>();
     o["id"] = i;
     o["key"] = faceKey(i);
@@ -235,11 +236,21 @@ static void handleSettingsGet() {
     o["mode"] = styleKey(st.style);
     o["marks"] = marksKey(st.marks);
     o["font"] = fontKey(st.font);
+    if (faceHasLooks(i)) {
+      o["dial"] = dialKey(st.minimal);
+      o["motion"] = motionKey(st.rolling);
+    }
   }
   JsonArray ml = d["markList"].to<JsonArray>();
   for (int i = 0; i < MARKS_COUNT; i++) { JsonObject o = ml.add<JsonObject>(); o["key"] = marksKey(i); o["name"] = marksName(i); }
   JsonArray fl = d["fontList"].to<JsonArray>();
   for (int i = 0; i < FONT_COUNT; i++) { JsonObject o = fl.add<JsonObject>(); o["key"] = fontKey(i); o["name"] = fontName(i); }
+  JsonArray dl = d["dialList"].to<JsonArray>();
+  JsonArray tl = d["motionList"].to<JsonArray>();
+  for (int i = 0; i < 2; i++) {
+    JsonObject o = dl.add<JsonObject>(); o["key"] = dialKey(i); o["name"] = dialName(i);
+    JsonObject m = tl.add<JsonObject>(); m["key"] = motionKey(i); m["name"] = motionName(i);
+  }
   d["calSet"] = !gCfg.calUrl.isEmpty();          // the URL carries a secret, so it is never sent back
   d["helperHost"] = gCfg.helperHost;
   d["helperPort"] = gCfg.helperPort;
@@ -359,6 +370,10 @@ static void handleSettingsPost() {
       return sendErr(400, "this face cannot use those hour marks");
     if (st["font"].is<const char*>() && (fontFromKey(st["font"].as<const char*>()) < 0 || !faceHasFont(f)))
       return sendErr(400, "this face cannot use that font");
+    if (st["dial"].is<const char*>() && (dialFromKey(st["dial"].as<const char*>()) < 0 || !faceHasLooks(f)))
+      return sendErr(400, "this face has no such dial");
+    if (st["motion"].is<const char*>() && (motionFromKey(st["motion"].as<const char*>()) < 0 || !faceHasLooks(f)))
+      return sendErr(400, "this face has no such digit motion");
   }
   if (d["accent"].is<const char*>()) {
     uint32_t ac;
@@ -405,6 +420,8 @@ static void handleSettingsPost() {
     if (st["mode"].is<const char*>())  s.style = (uint8_t)styleFromKey(st["mode"].as<const char*>());
     if (st["marks"].is<const char*>()) s.marks = (uint8_t)marksFromKey(st["marks"].as<const char*>());
     if (st["font"].is<const char*>())  s.font  = (uint8_t)fontFromKey(st["font"].as<const char*>());
+    if (st["dial"].is<const char*>())   s.minimal = (uint8_t)dialFromKey(st["dial"].as<const char*>());
+    if (st["motion"].is<const char*>()) s.rolling = (uint8_t)motionFromKey(st["motion"].as<const char*>());
     gCfg.faceStyle[f] = faceStyleFix(f, s);
   }
   if (d["accent"].is<const char*>()) { uint32_t ac; colorParse(d["accent"].as<const char*>(), ac); gCfg.accent = ac; }

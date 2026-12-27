@@ -631,7 +631,9 @@ function fillFaceOpts() {
   const marks = f.hasMarks && f.mode === 'analog';
   const font = f.mode === 'digital';
   row('#optMode', modes.length > 1, 'mode', modes);
+  row('#optDial', !!f.dial && f.mode === 'analog', 'dial', S.cfg.dialList || []);
   row('#optMarks', marks, 'marks', S.cfg.markList || []);
+  row('#optMotion', !!f.motion && f.mode === 'digital', 'motion', S.cfg.motionList || []);
   row('#optFont', font, 'font', S.cfg.fontList || []);
   $('#optNone').hidden = modes.length > 1 || marks || font;
 }

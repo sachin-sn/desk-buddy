@@ -25,8 +25,8 @@ print("sheet:", len(names), "pictures")
 
 if thumbs:                      # the picker shows one round picture per face (the *_bare ones are not used)
     os.makedirs(thumbs, exist_ok=True)
-    for key in ["classic", "analog", "minimal", "tacho", "roll", "photo", "solar", "earth", "moon", "mars",
-                "jupiter", "saturn", "village", "cat", "owl", "dog", "monkey"]:
+    for key in ["classic", "tacho", "photo", "solar", "earth", "moon", "mars",
+                "jupiter", "saturn", "village", "cat", "dog", "monkey"]:
         im = Image.open(f"{out}/lv_{key}.ppm").convert("RGB")
         th = Image.new("RGBA", (size, size), (0, 0, 0, 0))
         th.paste(im.convert("RGBA"), (0, 0), mask)

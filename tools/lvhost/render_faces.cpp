@@ -63,6 +63,13 @@ static ClockView view(const Snapshot& sn, int face, const Opt& o) {
 static void settle() { for (int i = 0; i < 8; i++) lv_timer_handler(); }
 
 // draws the face for the time `sn`, `glideMs` after the second started; optionally a second frame later
+// the Classic looks, by the names of the faces they replaced
+static Opt look(uint8_t style, uint8_t marks, uint8_t minimal, uint8_t rolling, uint8_t font = FONT_CLASSIC) {
+  Opt o; FaceStyle s = {style, marks, font, minimal, rolling}; o.style = faceStylePack(s); return o;
+}
+
+static Opt styled(Opt o, Opt l) { o.style = l.style; return o; }
+
 static void shot(const std::string& out, const char* name, int face, const Snapshot& sn, uint32_t glideMs = 0, Opt o = Opt()) {
   fakeMs += 5000;
   clockEnter(fakeMs);
@@ -86,27 +93,26 @@ int main(int argc, char** argv) {
 
   Snapshot a = snapAt(10, 8, 37);
   shot(out, "classic", FACE_CLASSIC, a);
-  shot(out, "analog", FACE_ANALOG, a, 450);
-  shot(out, "minimal", FACE_MINIMAL, a, 450);
+  shot(out, "analog", FACE_CLASSIC, a, 450, look(STYLE_ANALOG, MARKS_NUMBERS, 0, 0));
+  shot(out, "minimal", FACE_CLASSIC, a, 450, look(STYLE_ANALOG, MARKS_TICKS, 1, 0));
   shot(out, "tacho", FACE_TACHO, a, 450);            // 450 ms into the entry rev, so the needle is up
-  shot(out, "roll", FACE_ROLL, a);
+  shot(out, "roll", FACE_CLASSIC, a, 0, look(STYLE_DIGITAL, MARKS_NUMBERS, 0, 1));
   shot(out, "photo", FACE_PHOTO, a);
 
-  const char* more[] = {"solar", "earth", "moon", "mars", "jupiter", "saturn", "village", "cat", "owl", "dog", "monkey"};
-  for (int i = 0; i < 11; i++) shot(out, more[i], FACE_SOLAR + i, a);
+  for (int f = FACE_SOLAR; f < FACE_COUNT; f++) if (!faceRetired(f)) shot(out, faceKey(f), f, a);
 
   // every digit font and every kind of hour mark
   for (int f = 0; f < FONT_COUNT; f++) {
-    Opt o; FaceStyle s = {STYLE_DIGITAL, MARKS_NUMBERS, (uint8_t)f}; o.style = faceStylePack(s);
-    for (int face : {(int)FACE_CLASSIC, (int)FACE_ROLL, (int)FACE_VILLAGE, (int)FACE_PHOTO}) {
+    Opt o; FaceStyle s = {STYLE_DIGITAL, MARKS_NUMBERS, (uint8_t)f, 0, 0}; o.style = faceStylePack(s);
+    for (int face : {(int)FACE_CLASSIC, (int)FACE_VILLAGE, (int)FACE_PHOTO}) {
       char n[48]; snprintf(n, sizeof n, "font_%s_%s", faceKey(face), fontKey(f));
       shot(out, n, face, snapAt(20, 48, 36), 0, o);
     }
   }
   for (int m = 0; m < MARKS_COUNT; m++) {
-    Opt o; FaceStyle s = {STYLE_ANALOG, (uint8_t)m, FONT_CLASSIC}; o.style = faceStylePack(s);
+    Opt o; FaceStyle s = {STYLE_ANALOG, (uint8_t)m, FONT_CLASSIC, 0, 0}; o.style = faceStylePack(s);
     for (int face = 0; face < FACE_COUNT; face++) {
-      if (!faceHasMarks(face)) continue;
+      if (!faceHasMarks(face) || faceRetired(face)) continue;
       char n[48]; snprintf(n, sizeof n, "marks_%s_%s", faceKey(face), marksKey(m));
       shot(out, n, face, a, 0, o);
     }
@@ -120,19 +126,19 @@ int main(int argc, char** argv) {
   Snapshot b = snapAt(3, 15, 0, false);
   Opt none; none.next = "";
   shot(out, "classic_bare", FACE_CLASSIC, b, 0, none);
-  shot(out, "analog_bare", FACE_ANALOG, b, 0, none);
-  shot(out, "minimal_bare", FACE_MINIMAL, b, 0, none);
+  shot(out, "analog_bare", FACE_CLASSIC, b, 0, styled(none, look(STYLE_ANALOG, MARKS_NUMBERS, 0, 0)));
+  shot(out, "minimal_bare", FACE_CLASSIC, b, 0, styled(none, look(STYLE_ANALOG, MARKS_TICKS, 1, 0)));
   shot(out, "tacho_bare", FACE_TACHO, b, 2000, none);  // after the rev: needle at the second
-  shot(out, "roll_bare", FACE_ROLL, b, 0, none);
+  shot(out, "roll_bare", FACE_CLASSIC, b, 0, styled(none, look(STYLE_DIGITAL, MARKS_NUMBERS, 0, 1)));
   Opt orange; orange.accent = 0xFF7A18;
-  shot(out, "analog_orange", FACE_ANALOG, snapAt(10, 10, 30), 0, orange);
+  shot(out, "analog_orange", FACE_CLASSIC, snapAt(10, 10, 30), 0, styled(orange, look(STYLE_ANALOG, MARKS_NUMBERS, 0, 0)));
   shot(out, "tacho_orange", FACE_TACHO, snapAt(23, 59, 52), 2500, orange);
-  shot(out, "minimal_orange", FACE_MINIMAL, snapAt(7, 45, 15), 0, orange);
+  shot(out, "minimal_orange", FACE_CLASSIC, snapAt(7, 45, 15), 0, styled(orange, look(STYLE_ANALOG, MARKS_TICKS, 1, 0)));
   Snapshot nt = snapAt(0, 0, 0); nt.timeValid = false;
   shot(out, "classic_notime", FACE_CLASSIC, nt);
-  shot(out, "analog_notime", FACE_ANALOG, nt);
+  shot(out, "analog_notime", FACE_CLASSIC, nt, 0, look(STYLE_ANALOG, MARKS_NUMBERS, 0, 0));
   shot(out, "tacho_notime", FACE_TACHO, nt, 2000);
-  shot(out, "roll_notime", FACE_ROLL, nt);
+  shot(out, "roll_notime", FACE_CLASSIC, nt, 0, look(STYLE_DIGITAL, MARKS_NUMBERS, 0, 1));
   shot(out, "photo_notime", FACE_PHOTO, nt);
   Opt dim0; dim0.dim = 0;
   shot(out, "photo_dim0", FACE_PHOTO, a, 0, dim0);
@@ -145,23 +151,23 @@ int main(int argc, char** argv) {
   // the roll animation, caught mid-way: 10:07 -> 10:08
   {
     Snapshot t1 = snapAt(10, 7, 59), t2 = snapAt(10, 8, 0);
-    Opt o;
+    Opt o = look(STYLE_DIGITAL, MARKS_NUMBERS, 0, 1);
     fakeMs += 5000; clockEnter(fakeMs);
-    clockRefresh(view(t1, FACE_ROLL, o));
+    clockRefresh(view(t1, FACE_CLASSIC, o));
     fakeMs += 1000;
-    clockRefresh(view(t1, FACE_ROLL, o));
+    clockRefresh(view(t1, FACE_CLASSIC, o));
     fakeMs += 33;
-    clockRefresh(view(t2, FACE_ROLL, o));              // the minute changes now
+    clockRefresh(view(t2, FACE_CLASSIC, o));              // the minute changes now
     fakeMs += 45;
-    clockRefresh(view(t2, FACE_ROLL, o));
+    clockRefresh(view(t2, FACE_CLASSIC, o));
     lv_scr_load(screenFor(MODE_CLOCK)); lv_obj_invalidate(lv_scr_act()); settle();
     dump(out + "/lv_roll_early.ppm");
     fakeMs += 75;
-    clockRefresh(view(t2, FACE_ROLL, o));
+    clockRefresh(view(t2, FACE_CLASSIC, o));
     lv_scr_load(screenFor(MODE_CLOCK)); lv_obj_invalidate(lv_scr_act()); settle();
     dump(out + "/lv_roll_mid.ppm");
     fakeMs += 400;
-    clockRefresh(view(t2, FACE_ROLL, o));
+    clockRefresh(view(t2, FACE_CLASSIC, o));
     settle();
     dump(out + "/lv_roll_done.ppm");
   }
@@ -180,9 +186,10 @@ int main(int argc, char** argv) {
   // means something moved without its old or new place being invalidated (a smear on the real screen).
   int smears = 0;
   for (int face = 0; face < FACE_COUNT; face++) {
-    for (int mode = 0; mode < STYLE_COUNT; mode++) {
-      if (!faceHasStyle(face, mode)) continue;
-      Opt o; FaceStyle s = faceStyleDefault(face); s.style = mode; o.style = faceStylePack(s);
+    for (int mode = 0; mode < STYLE_COUNT * 2; mode++) {      // each clock kind, plain and the other look
+      int kind = mode % STYLE_COUNT, alt = mode / STYLE_COUNT;
+      if (faceRetired(face) || !faceHasStyle(face, kind) || (alt && !faceHasLooks(face))) continue;
+      Opt o; FaceStyle s = faceStyleDefault(face); s.style = kind; s.minimal = s.rolling = alt; o.style = faceStylePack(s);
       Snapshot t = snapAt(10, 59, 50);
       fakeMs += 5000; clockEnter(fakeMs);
       clockRefresh(view(t, face, o));
@@ -200,13 +207,13 @@ int main(int argc, char** argv) {
       lv_obj_invalidate(lv_scr_act()); lv_refr_now(NULL);
       int bad = 0;
       for (int i = 0; i < 240 * 240; i++) bad += partial[i].full != fb[i].full;
-      if (bad) { printf("SMEAR %s (%s): %d pixels differ\n", faceKey(face), styleKey(mode), bad); smears++; }
+      if (bad) { printf("SMEAR %s (%s): %d pixels differ\n", faceKey(face), styleKey(kind), bad); smears++; }
     }
   }
   printf("partial redraw check: %d faces with smears\n", smears);
 
   // face changes: each build and teardown, many times, to catch leaks and crashes
-  for (int i = 0; i < 60; i++) { fakeMs += 100; clockRefresh(view(a, i % FACE_COUNT, Opt())); settle(); }
+  for (int i = 0; i < 60; i++) { fakeMs += 100; clockRefresh(view(a, faceClamp(i % FACE_COUNT), Opt())); settle(); }
   printf("rendered\n");
   return 0;
 }
