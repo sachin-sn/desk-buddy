@@ -103,18 +103,17 @@ struct World {
   const Art *planet, *hour, *minute;
   uint32_t ink, ring;
   uint8_t  orbit;               // radius of the circle the hour and minute objects go round on
-  bool     readout;             // the time in figures where the 6 would be, as on the reference sheet
 };
 
 World worldOf(uint8_t face) {
   switch (face) {
-    case FACE_EARTH:   return {art_bg_earth, &art_planet_earth, &art_moon_obj, &art_earth_sat, 0xC4D8EE, 0x5C7FA8, 72, true};
-    case FACE_MOON:    return {art_bg_moon, &art_planet_moon, &art_lunar_sat, &art_rock_moon, 0xC4D8EE, 0x4C6788, 72, true};
-    case FACE_MARS:    return {art_bg_mars, &art_planet_mars, &art_phobos, &art_rock_mars, 0xF0BC98, 0x8A5A44, 72, false};
-    case FACE_JUPITER: return {art_bg_jupiter, &art_planet_jupiter, &art_io, &art_rock_trojan, 0xE8C99A, 0x6E665A, 73, true};
-    case FACE_SATURN:  return {art_bg_saturn, &art_planet_saturn, &art_titan, &art_rock_ring, 0xE8C99A, 0x6E665A, 76, false};
+    case FACE_EARTH:   return {art_bg_earth, &art_planet_earth, &art_moon_obj, &art_earth_sat, 0xC4D8EE, 0x5C7FA8, 72};
+    case FACE_MOON:    return {art_bg_moon, &art_planet_moon, &art_lunar_sat, &art_rock_moon, 0xC4D8EE, 0x4C6788, 72};
+    case FACE_MARS:    return {art_bg_mars, &art_planet_mars, &art_phobos, &art_rock_mars, 0xF0BC98, 0x8A5A44, 72};
+    case FACE_JUPITER: return {art_bg_jupiter, &art_planet_jupiter, &art_io, &art_rock_trojan, 0xE8C99A, 0x6E665A, 73};
+    case FACE_SATURN:  return {art_bg_saturn, &art_planet_saturn, &art_titan, &art_rock_ring, 0xE8C99A, 0x6E665A, 76};
   }
-  return {art_bg_solar, &art_planet_solar, &art_voyager1, &art_voyager2, 0xC4D8EE, 0x3A5270, 60, true};
+  return {art_bg_solar, &art_planet_solar, &art_voyager1, &art_voyager2, 0xC4D8EE, 0x3A5270, 60};
 }
 
 // the solar system's planets, going round: orbit radius, size, colour, lit side, seconds for one turn, start
@@ -214,12 +213,12 @@ void spaceMarks(lv_draw_ctx_t* c) {
       dLine(c, polar(CX, CY, 108, i * 6.f), polar(CX, CY, 114, i * 6.f), 3, w.ink);
       continue;
     }
-    if ((w.readout || pic.date[0]) && i >= 27 && i <= 33) continue;
+    if (pic.date[0] && i >= 27 && i <= 33) continue;
     dLine(c, polar(CX, CY, big ? 98 : 110, i * 6.f), polar(CX, CY, 114, i * 6.f), big ? 4 : 1, w.ink);
   }
   const char* roman[12] = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"};
   for (int h = 1; h <= 12 && pic.style.marks != MARKS_TICKS; h++) {
-    if (h == 6 && (w.readout || pic.date[0])) continue;
+    if (h == 6 && pic.date[0]) continue;
     Pt p = polar(CX, CY, 93, h * 30.f);
     char t[4];
     if (pic.style.marks == MARKS_ROMAN) {
@@ -229,19 +228,7 @@ void spaceMarks(lv_draw_ctx_t* c) {
       dText(c, p.x, p.y, t, &lv_font_montserrat_20, w.ink);
     }
   }
-  if (w.readout) {
-    char t[24];
-    snprintf(t, sizeof t, "%02d:%02d", pic.hour, pic.min);
-    int y = CY + (pic.style.marks == MARKS_TICKS ? 88 : 95);
-    if (pic.date[0]) {                                  // date and time share one label
-      snprintf(t, sizeof t, "%s %02d:%02d", pic.date, pic.hour, pic.min);
-      dateLabel(c, CY + 100, 104, t);             // low enough to clear the 5 and 7
-    } else {
-      dText(c, CX, y, t, &lv_font_montserrat_20, 0xEAF2FB);
-    }
-  } else if (pic.date[0]) {
-    dateLabel(c, CY + 95, 62, pic.date);
-  }
+  if (pic.date[0]) dateLabel(c, CY + 99, 62, pic.date);
 }
 
 // ---- village: the scene follows the time of day, the sun or moon crosses the sky, the tower clock runs
@@ -283,12 +270,12 @@ void villageMarks(lv_draw_ctx_t* c) {
     for (int i = 0; i < 60; i++) {
       bool five = i % 5 == 0;
       bool big = five && pic.style.marks == MARKS_TICKS;
-      if ((five && !big) || (i >= 24 && i <= 36)) continue;          // none behind the time label
+      if ((five && !big) || (i >= 27 && i <= 33)) continue;          // the date sits there
       dLine(c, polar(CX, CY, big ? 104 : 114, i * 6.f), polar(CX, CY, 118, i * 6.f), big ? 3 : 1, ink);
     }
     const char* roman[12] = {"I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII"};
     for (int h = 1; h <= 12 && pic.style.marks != MARKS_TICKS; h++) {
-      if (h == 6) continue;                                          // the time label sits there
+      if (h == 6) continue;                                          // the date sits there
       Pt p = polar(CX, CY, 105, h * 30.f);
       char t[6];
       if (pic.style.marks == MARKS_ROMAN) snprintf(t, sizeof t, "%s", roman[h - 1]);
@@ -297,10 +284,12 @@ void villageMarks(lv_draw_ctx_t* c) {
     }
   }
 
-  if (pic.date[0]) dateLabel(c, digital ? 176 : 187, 62, pic.date);    // above the time label
+  if (!digital) {                                  // the tower clock and the hour marks only: no figures
+    if (pic.date[0]) dateLabel(c, 209, 62, pic.date);
+    return;
+  }
+  if (pic.date[0]) dateLabel(c, 176, 62, pic.date);                  // above the time label
 
-  char t[40];
-  int w = digital ? 100 : 164, h = digital ? 30 : 20, y = digital ? 204 : 209;
   lv_draw_rect_dsc_t bg;
   lv_draw_rect_dsc_init(&bg);
   bg.bg_color = lv_color_hex(0x17202B);
@@ -310,17 +299,11 @@ void villageMarks(lv_draw_ctx_t* c) {
   bg.border_width = 1;
   bg.border_opa = LV_OPA_50;
   lv_area_t a;
-  a.x1 = CX - w / 2; a.x2 = a.x1 + w - 1; a.y1 = y - h / 2; a.y2 = a.y1 + h - 1;
+  a.x1 = CX - 50; a.x2 = a.x1 + 99; a.y1 = 204 - 15; a.y2 = a.y1 + 29;
   lv_draw_rect(c, &bg, &a);
-  if (digital) {
-    snprintf(t, sizeof t, "%02d:%02d", pic.hour, pic.min);
-    dText(c, CX, y, t, digitFont(pic.style.font, false), 0xFFFFFF);
-  } else {
-    int h12 = pic.hour % 12;
-    snprintf(t, sizeof t, "%d:%02d %s  " LV_SYMBOL_BULLET "  %s", h12 ? h12 : 12, pic.min, pic.hour < 12 ? "AM" : "PM",
-             scene::phaseName(pic.hour, pic.min));
-    dText(c, CX, y, t, &lv_font_montserrat_14, 0xFFFFFF);
-  }
+  char t[8];
+  snprintf(t, sizeof t, "%02d:%02d", pic.hour, pic.min);
+  dText(c, CX, 204, t, digitFont(pic.style.font, false), 0xFFFFFF);
 }
 
 bool isSpace() { return pic.face >= FACE_SOLAR && pic.face <= FACE_SATURN; }
