@@ -130,6 +130,13 @@
       <h2>Clock face</h2>
       <p class="muted">Tap the buddy to open the clock. A face shows up as soon as you pick it &mdash; there is nothing to save.</p>
       <div id="faceGrid" class="facegrid" role="radiogroup" aria-label="Clock face"></div>
+      <div id="faceOpts" class="faceopts">
+        <h3 id="faceOptsTitle">Customise this face</h3>
+        <div id="optMode" class="optrow"><span>Clock</span><div class="chips" role="radiogroup" aria-label="Analog or digital"></div></div>
+        <div id="optMarks" class="optrow"><span>Hour marks</span><div class="chips" role="radiogroup" aria-label="Hour marks"></div></div>
+        <div id="optFont" class="optrow"><span>Font</span><div class="chips" role="radiogroup" aria-label="Digit font"></div></div>
+        <p id="optNone" class="muted">This face has nothing to customise.</p>
+      </div>
       <h3>Accent colour</h3>
       <div class="row">
         <input id="faceAccent" type="color" aria-label="Accent colour">

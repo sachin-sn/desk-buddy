@@ -5,13 +5,15 @@
 #include "check.h"
 #include "facegeom.h"
 #include "faceids.h"
+#include "facestyle.h"
 #include "photo.h"
+#include "scene.h"
 
 using namespace facegeom;
 
 int main() {
   // ---- ids and names
-  CHECK_EQ(FACE_COUNT, 6);
+  CHECK_EQ(FACE_COUNT, 17);
   std::set<std::string> keys, titles;
   for (int i = 0; i < FACE_COUNT; i++) {
     CHECK(strlen(faceKey(i)) > 2);
@@ -29,6 +31,47 @@ int main() {
   CHECK_EQ(faceClamp(3), 3);
   CHECK_EQ(faceClamp(99), FACE_CLASSIC);           // an unknown saved value falls back to the classic face
   CHECK_EQ(faceClamp(-4), FACE_CLASSIC);
+
+  // ---- customisation: every face has a valid default, and nothing it cannot do survives
+  for (int f = 0; f < FACE_COUNT; f++) {
+    FaceStyle d = faceStyleDefault(f);
+    CHECK(faceHasStyle(f, d.style));
+    CHECK(faceHasStyle(f, STYLE_ANALOG) || faceHasStyle(f, STYLE_DIGITAL));
+    for (int b = 0; b < 256; b++) {
+      FaceStyle s = faceStyleUnpack(f, (uint8_t)b);
+      CHECK(faceHasStyle(f, s.style) && s.marks < MARKS_COUNT && s.font < FONT_COUNT);
+    }
+    CHECK_EQ(faceStylePack(faceStyleUnpack(f, faceStylePack(d))), faceStylePack(d));
+    CHECK_EQ(faceStylePack(faceStyleUnpack(f, 0xFF)), faceStylePack(d));     // never saved -> default
+  }
+  CHECK(faceHasStyle(FACE_CLASSIC, STYLE_ANALOG) && faceHasStyle(FACE_CLASSIC, STYLE_DIGITAL));
+  CHECK(!faceHasStyle(FACE_ANALOG, STYLE_DIGITAL));
+  CHECK(!faceHasStyle(FACE_ROLL, STYLE_ANALOG));
+  CHECK(!faceHasMarks(FACE_TACHO));
+  CHECK(!faceHasFont(FACE_CAT));
+  CHECK(faceHasFont(FACE_VILLAGE));
+  CHECK_EQ(faceStyleDefault(FACE_CLASSIC).style, STYLE_DIGITAL);           // the looks from before stay as they were
+  CHECK_EQ(faceStyleDefault(FACE_ANALOG).marks, MARKS_NUMBERS);
+  CHECK_EQ(faceStyleDefault(FACE_MINIMAL).marks, MARKS_TICKS);
+  FaceStyle roman = {STYLE_ANALOG, MARKS_ROMAN, FONT_PIXEL};
+  CHECK_EQ(faceStyleFix(FACE_OWL, roman).marks, MARKS_ROMAN);
+  CHECK_EQ(faceStyleFix(FACE_OWL, roman).font, FONT_CLASSIC);
+  for (int i = 0; i < FONT_COUNT; i++) CHECK_EQ(fontFromKey(fontKey(i)), i);
+  for (int i = 0; i < MARKS_COUNT; i++) CHECK_EQ(marksFromKey(marksKey(i)), i);
+  CHECK_EQ(styleFromKey("digital"), STYLE_DIGITAL);
+  CHECK_EQ(fontFromKey("comic"), -1);
+  CHECK_EQ(marksFromKey(nullptr), -1);
+
+  // ---- village: rises on the left, sets on the right, sun 6-18 and moon 18-6
+  CHECK(scene::isDay(6) && scene::isDay(17) && !scene::isDay(18) && !scene::isDay(5));
+  CHECK(scene::skyProgress(6, 0) == 0.f && scene::skyProgress(18, 0) == 0.f);
+  CHECK(scene::skyProgress(12, 0) == 0.5f && scene::skyProgress(0, 0) == 0.5f);
+  CHECK(scene::skyX(0.f) < 40 && scene::skyX(1.f) > 200);
+  CHECK(scene::skyY(0.5f) < scene::skyY(0.f) && scene::skyY(0.5f) < scene::skyY(1.f));
+  for (int m = 0; m < 24 * 60; m++) {
+    float p = scene::skyProgress(m / 60, m % 60);
+    CHECK(p >= 0.f && p < 1.f);
+  }
 
   // ---- accent colour
   uint32_t c = 0;

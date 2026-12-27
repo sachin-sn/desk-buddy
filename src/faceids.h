@@ -13,6 +13,17 @@ enum FaceId : uint8_t {
   FACE_TACHO,          // a tachometer: the needle counts seconds, a rev-sweep plays on the hour
   FACE_ROLL,           // digits that roll over like a flip clock
   FACE_PHOTO,          // your own photo with the time on top
+  FACE_SOLAR,          // the sun with the planets going round; three of them tell the time
+  FACE_EARTH,          // single planets: their moons and probes tell the time
+  FACE_MOON,
+  FACE_MARS,
+  FACE_JUPITER,
+  FACE_SATURN,
+  FACE_VILLAGE,        // a village with a clock tower, sun by day and moon by night
+  FACE_CAT,            // animals that point at the time
+  FACE_OWL,
+  FACE_DOG,
+  FACE_MONKEY,
   FACE_COUNT
 };
 
@@ -25,6 +36,17 @@ inline const char* faceKey(uint8_t id) {
     case FACE_TACHO:   return "tacho";
     case FACE_ROLL:    return "roll";
     case FACE_PHOTO:   return "photo";
+    case FACE_SOLAR: return "solar";
+    case FACE_EARTH: return "earth";
+    case FACE_MOON: return "moon";
+    case FACE_MARS: return "mars";
+    case FACE_JUPITER: return "jupiter";
+    case FACE_SATURN: return "saturn";
+    case FACE_VILLAGE: return "village";
+    case FACE_CAT: return "cat";
+    case FACE_OWL: return "owl";
+    case FACE_DOG: return "dog";
+    case FACE_MONKEY: return "monkey";
   }
   return "classic";
 }
@@ -37,6 +59,17 @@ inline const char* faceTitle(uint8_t id) {
     case FACE_TACHO:   return "Tacho";
     case FACE_ROLL:    return "Roll";
     case FACE_PHOTO:   return "Photo";
+    case FACE_SOLAR: return "Solar system";
+    case FACE_EARTH: return "Earth";
+    case FACE_MOON: return "Moon";
+    case FACE_MARS: return "Mars";
+    case FACE_JUPITER: return "Jupiter";
+    case FACE_SATURN: return "Saturn";
+    case FACE_VILLAGE: return "Village";
+    case FACE_CAT: return "Cat";
+    case FACE_OWL: return "Owl";
+    case FACE_DOG: return "Dog";
+    case FACE_MONKEY: return "Monkey";
   }
   return "Classic";
 }
@@ -49,6 +82,17 @@ inline const char* faceBlurb(uint8_t id) {
     case FACE_TACHO:   return "A tachometer. The needle counts seconds and the engine revs on the hour.";
     case FACE_ROLL:    return "Digits roll over like a flip clock whenever the time changes.";
     case FACE_PHOTO:   return "Your own photo with the time on top. One photo, cropped to fit.";
+    case FACE_SOLAR: return "Mercury shows the seconds, Venus the minutes and Earth the hours.";
+    case FACE_EARTH: return "The Moon marks the hour, a station the minute and a satellite the seconds.";
+    case FACE_MOON: return "An orbiter marks the hour, a lander the minute and a probe the seconds.";
+    case FACE_MARS: return "Phobos marks the hour, Deimos the minute and a probe the seconds.";
+    case FACE_JUPITER: return "Ganymede marks the hour, Io the minute and a probe the seconds.";
+    case FACE_SATURN: return "Titan marks the hour, Enceladus the minute and a probe the seconds.";
+    case FACE_VILLAGE: return "A clock tower in a village. The sun rises at 6, the moon takes over at 18.";
+    case FACE_CAT: return "Watches a ball of yarn for the minute, points a paw at the hour, swings its tail.";
+    case FACE_OWL: return "Its left eye shows the hour and its right eye the minute.";
+    case FACE_DOG: return "Short front leg for the hour, long one for the minute, and a wagging tail.";
+    case FACE_MONKEY: return "Short arm for the hour, long arm for the minute, tail for the seconds.";
   }
   return "";
 }

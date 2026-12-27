@@ -602,6 +602,7 @@ function fillFaces() {
     class: 'face' + (f.id === c.face ? ' on' : ''), type: 'button', role: 'radio', 'aria-checked': f.id === c.face ? 'true' : 'false',
     title: f.about, onclick: () => chooseFace(f.id),
   }, h('img', { src: 'faces/' + f.key + '.png', alt: '', width: 96, height: 96 }), h('span', { text: f.name }))));
+  fillFaceOpts();
   const acc = (c.accent || '#00D1FF').toUpperCase();
   $('#faceAccent').value = acc.toLowerCase();
   $('#faceSwatches').replaceChildren(...SWATCHES.map(col => h('button', {
@@ -611,6 +612,37 @@ function fillFaces() {
   $('#photoDim').value = c.photoDim; $('#oPhotoDim').textContent = c.photoDim;
   $('#cropDim').style.setProperty('--dim', c.photoDim / 100);
   $('#photoRemove').disabled = !c.hasPhoto;
+}
+
+// Customisation is saved per face; each face only offers what it can do.
+function fillFaceOpts() {
+  const f = (S.cfg.faces || []).find(x => x.id === S.cfg.face);
+  $('#faceOpts').hidden = !f || !f.modes;
+  if (!f || !f.modes) return;
+  $('#faceOptsTitle').textContent = 'Customise ' + f.name;
+  const row = (sel, show, key, list) => {
+    $(sel).hidden = !show;
+    $(sel).querySelector('.chips').replaceChildren(...(show ? list : []).map(o => h('button', {
+      class: 'chip' + (f[key] === o.key ? ' on' : ''), type: 'button', role: 'radio', 'aria-checked': f[key] === o.key ? 'true' : 'false',
+      onclick: () => saveStyle(f.id, key, o.key), text: o.name,
+    })));
+  };
+  const modes = [{ key: 'analog', name: 'Analog' }, { key: 'digital', name: 'Digital' }].filter(m => f.modes.includes(m.key));
+  const marks = f.hasMarks && f.mode === 'analog';
+  const font = f.mode === 'digital';
+  row('#optMode', modes.length > 1, 'mode', modes);
+  row('#optMarks', marks, 'marks', S.cfg.markList || []);
+  row('#optFont', font, 'font', S.cfg.fontList || []);
+  $('#optNone').hidden = modes.length > 1 || marks || font;
+}
+
+async function saveStyle(id, key, value) {
+  await guarded(null, async () => {
+    await api('/api/settings', { faceStyle: { face: id, [key]: value } });
+    S.cfg.faces.find(x => x.id === id)[key] = value;
+    fillFaceOpts();
+    toast('Saved - tap the buddy to see it', 'good');
+  });
 }
 
 async function chooseFace(id) {

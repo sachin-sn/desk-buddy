@@ -228,7 +228,18 @@ static void handleSettingsGet() {
     o["key"] = faceKey(i);
     o["name"] = faceTitle(i);
     o["about"] = faceBlurb(i);
+    FaceStyle st = gCfg.faceStyle[i];
+    JsonArray modes = o["modes"].to<JsonArray>();
+    for (int m = 0; m < STYLE_COUNT; m++) if (faceHasStyle(i, m)) modes.add(styleKey(m));
+    o["hasMarks"] = faceHasMarks(i);
+    o["mode"] = styleKey(st.style);
+    o["marks"] = marksKey(st.marks);
+    o["font"] = fontKey(st.font);
   }
+  JsonArray ml = d["markList"].to<JsonArray>();
+  for (int i = 0; i < MARKS_COUNT; i++) { JsonObject o = ml.add<JsonObject>(); o["key"] = marksKey(i); o["name"] = marksName(i); }
+  JsonArray fl = d["fontList"].to<JsonArray>();
+  for (int i = 0; i < FONT_COUNT; i++) { JsonObject o = fl.add<JsonObject>(); o["key"] = fontKey(i); o["name"] = fontName(i); }
   d["calSet"] = !gCfg.calUrl.isEmpty();          // the URL carries a secret, so it is never sent back
   d["helperHost"] = gCfg.helperHost;
   d["helperPort"] = gCfg.helperPort;
@@ -336,6 +347,19 @@ static void handleSettingsPost() {
   }
   if (d["eyeShape"].is<int>() && (d["eyeShape"].as<int>() < 0 || d["eyeShape"].as<int>() > 2)) return sendErr(400, "unknown eye shape");
   if (d["face"].is<int>() && !faceIdOk(d["face"].as<int>())) return sendErr(400, "unknown clock face");
+  if (!d["faceStyle"].isNull()) {            // {"face":0,"mode":"digital","marks":"roman","font":"pixel"}; all but face optional
+    JsonVariant st = d["faceStyle"];
+    if (!st["face"].is<int>() || !faceIdOk(st["face"].as<int>())) return sendErr(400, "unknown clock face");
+    uint8_t f = (uint8_t)st["face"].as<int>();
+    if (st["mode"].is<const char*>()) {
+      int m = styleFromKey(st["mode"].as<const char*>());
+      if (m < 0 || !faceHasStyle(f, m)) return sendErr(400, "this face cannot show that kind of clock");
+    }
+    if (st["marks"].is<const char*>() && (marksFromKey(st["marks"].as<const char*>()) < 0 || !faceHasMarks(f)))
+      return sendErr(400, "this face cannot use those hour marks");
+    if (st["font"].is<const char*>() && (fontFromKey(st["font"].as<const char*>()) < 0 || !faceHasFont(f)))
+      return sendErr(400, "this face cannot use that font");
+  }
   if (d["accent"].is<const char*>()) {
     uint32_t ac;
     if (!colorParse(d["accent"].as<const char*>(), ac)) return sendErr(400, "colour must look like #00D1FF");
@@ -374,6 +398,15 @@ static void handleSettingsPost() {
   if (d["mouth"].is<bool>())      gCfg.mouth = d["mouth"].as<bool>();
   bool faceChanged = false;
   if (d["face"].is<int>() && gCfg.face != d["face"].as<int>()) { gCfg.face = (uint8_t)d["face"].as<int>(); faceChanged = true; }
+  if (!d["faceStyle"].isNull()) {
+    JsonVariant st = d["faceStyle"];
+    uint8_t f = (uint8_t)st["face"].as<int>();
+    FaceStyle s = gCfg.faceStyle[f];
+    if (st["mode"].is<const char*>())  s.style = (uint8_t)styleFromKey(st["mode"].as<const char*>());
+    if (st["marks"].is<const char*>()) s.marks = (uint8_t)marksFromKey(st["marks"].as<const char*>());
+    if (st["font"].is<const char*>())  s.font  = (uint8_t)fontFromKey(st["font"].as<const char*>());
+    gCfg.faceStyle[f] = faceStyleFix(f, s);
+  }
   if (d["accent"].is<const char*>()) { uint32_t ac; colorParse(d["accent"].as<const char*>(), ac); gCfg.accent = ac; }
   if (d["photoDim"].is<int>())    gCfg.photoDim = photoDimClamp(d["photoDim"].as<int>());
   if (d["bleHid"].is<bool>() && gCfg.bleHid != d["bleHid"].as<bool>()) { gCfg.bleHid = d["bleHid"].as<bool>(); reboot = true; }

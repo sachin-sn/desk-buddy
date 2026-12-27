@@ -7,10 +7,13 @@
 LV    ?= ../../.pio/libdeps/crowpanel/lvgl/src
 BUILD ?= build
 SRC   := ../../src
-CFLAGS := -O1 -w -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -I$(SRC) -I$(LV)/.. -Istub
+SAN ?=
+CFLAGS := -O1 -w $(SAN) -DLV_CONF_INCLUDE_SIMPLE -DLV_LVGL_H_INCLUDE_SIMPLE -I$(SRC) -I$(LV)/.. -Istub
 
 LVSRC := $(shell find $(LV) -name '*.c')
-LVOBJ := $(patsubst $(LV)/%.c,$(BUILD)/obj/%.o,$(LVSRC))
+LVOBJ := $(patsubst $(LV)/%.c,$(BUILD)/obj/%.o,$(LVSRC)) \
+         $(patsubst $(SRC)/fonts/%.c,$(BUILD)/fonts/%.o,$(wildcard $(SRC)/fonts/*.c))
+FACES := $(wildcard $(SRC)/faces*.cpp)
 
 .PHONY: all shots thumbs clean
 all: $(BUILD)/render_faces
@@ -19,8 +22,12 @@ $(BUILD)/obj/%.o: $(LV)/%.c
 	@mkdir -p $(dir $@)
 	@gcc $(CFLAGS) -c $< -o $@
 
-$(BUILD)/render_faces: render_faces.cpp photostub.cpp $(SRC)/screens.cpp $(SRC)/faces.cpp $(wildcard $(SRC)/*.h) $(LVOBJ)
-	g++ -std=gnu++11 $(CFLAGS) -o $@ render_faces.cpp photostub.cpp $(SRC)/screens.cpp $(SRC)/faces.cpp $(LVOBJ) -lm
+$(BUILD)/fonts/%.o: $(SRC)/fonts/%.c
+	@mkdir -p $(dir $@)
+	@gcc $(CFLAGS) -c $< -o $@
+
+$(BUILD)/render_faces: render_faces.cpp photostub.cpp $(SRC)/screens.cpp $(FACES) $(wildcard $(SRC)/*.h) $(LVOBJ)
+	g++ -std=gnu++11 $(CFLAGS) -o $@ render_faces.cpp photostub.cpp $(SRC)/screens.cpp $(FACES) $(LVOBJ) -lm
 
 shots: $(BUILD)/render_faces
 	mkdir -p $(BUILD)/shots

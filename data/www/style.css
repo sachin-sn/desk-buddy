@@ -124,6 +124,12 @@ progress { width: 100%; height: 10px; margin: 10px 0 0; accent-color: var(--acce
   border: 2px solid var(--line); border-radius: 12px; font-weight: 500; min-height: 0; }
 .face img { width: 96px; height: 96px; border-radius: 50%; background: #000; display: block; }
 .face.on { border-color: var(--accent); background: #0e2a33; }
+.optrow { display: flex; align-items: center; gap: 10px; margin: 8px 0; }
+.optrow > span { flex: 0 0 90px; color: var(--muted, #9aa0a6); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip { min-height: 0; padding: 6px 12px; border-radius: 999px; background: var(--panel2); color: var(--text); border: 2px solid var(--line); }
+.chip.on { border-color: var(--accent); background: #0e2a33; }
+.faceopts[hidden], .faceopts [hidden] { display: none; }
 .swatches { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .swatch { width: 30px; height: 30px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid var(--line); }
 .swatch.on { border-color: #fff; }

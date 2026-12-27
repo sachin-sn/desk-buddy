@@ -4,141 +4,59 @@
 // Drawing notes for the hand-based faces (analogue, minimal, tacho): the dial is ONE transparent object that
 // draws its ticks, hands and hub in a draw callback, and only the small rectangle around a hand that moved is
 // invalidated. A lv_line per hand would invalidate everything from the screen corner to the hand's tip.
-#include <math.h>
-#include <stdio.h>
-#include <string.h>
-#include "facegeom.h"
-#include "faceids.h"
+#include "faces_common.h"
+#include "faces_extra.h"
 #include "photostore.h"
-#include "ui_internal.h"
 
-using namespace facegeom;
+using namespace faceui;
 
 namespace {
 
-const int CX = 120, CY = 120;
-
-// ------------------------------------------------------------------ small helpers
 lv_obj_t* root = nullptr;           // holds the face that is showing
 int       curFace = -1;             // -1: nothing built yet
 uint32_t  curAccent = 0;
+FaceStyle curStyle = {0, 0, 0};
 uint32_t  enteredMs = 0;
 
-// A label that is only touched when its text changes (lv_label_set_text always invalidates).
-struct Txt {
+// ====================================================== analog hands over another face (Classic, Photo)
+struct Overlay {
   lv_obj_t* obj = nullptr;
-  char      cache[48] = "";
-  void set(const char* t) {
-    if (!obj) return;
-    if (strlen(t) < sizeof cache && strcmp(cache, t) == 0) return;
-    strlcpy(cache, t, sizeof cache);
-    lv_label_set_text(obj, t);
+  uint32_t  accent = 0;
+  uint8_t   marks = MARKS_NUMBERS;
+  Hand      hour, min;
+} overlay;
+
+void overlayDraw(lv_event_t* e) {
+  lv_draw_ctx_t* c = lv_event_get_draw_ctx(e);
+  for (int i = 0; i < 12; i++) {
+    float a = (float)i * 30.f;
+    if (i % 3 == 0 && overlay.marks != MARKS_TICKS) continue;
+    dLine(c, polar(CX, CY, i % 3 ? 100 : 94, a), polar(CX, CY, 106, a), i % 3 ? 2 : 4, i ? 0xC9CDD3 : overlay.accent);
   }
-  void color(uint32_t rgb) { if (obj) lv_obj_set_style_text_color(obj, lv_color_hex(rgb), 0); }
-};
-
-lv_obj_t* plain(lv_obj_t* parent, int w, int h) {
-  lv_obj_t* o = lv_obj_create(parent);
-  lv_obj_set_size(o, w, h);
-  lv_obj_set_pos(o, 0, 0);
-  lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
-  lv_obj_set_style_border_width(o, 0, 0);
-  lv_obj_set_style_radius(o, 0, 0);
-  lv_obj_set_style_pad_all(o, 0, 0);
-  lv_obj_clear_flag(o, LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_clear_flag(o, LV_OBJ_FLAG_CLICKABLE);
-  return o;
+  dQuarters(c, CX, CY, overlay.marks == MARKS_ROMAN ? 90 : 92, overlay.marks, &lv_font_montserrat_20, 0xFFFFFF);
+  overlay.hour.draw(c);
+  overlay.min.draw(c);
+  dDot(c, CX, CY, 7, overlay.accent);
+  dDot(c, CX, CY, 3, 0x000000);
 }
 
-// fixed width + centred text: the label never needs re-aligning when its text changes
-Txt makeText(lv_obj_t* parent, const lv_font_t* f, uint32_t color, int width, int dy) {
-  Txt t;
-  t.obj = newLabel(parent, f, color);
-  lv_label_set_long_mode(t.obj, LV_LABEL_LONG_DOT);
-  lv_obj_set_size(t.obj, width, lv_font_get_line_height(f));       // one line: longer text ends in "..." instead of wrapping
-  lv_obj_align(t.obj, LV_ALIGN_CENTER, 0, dy);
-  return t;
+void overlayBuild(const ClockView& v) {
+  overlay = Overlay();
+  overlay.accent = v.accent;
+  overlay.marks = v.style.marks;
+  overlay.hour.len = 52; overlay.hour.w = 7; overlay.hour.color = 0xF2F4F7;
+  overlay.min.len = 80;  overlay.min.w = 5;  overlay.min.color = 0xF2F4F7;
 }
 
-struct Lines {                       // what every face shows besides the time
-  char time[8], date[20], wx[40], wxShort[12], dateShort[12];
-  uint32_t wxColor;
-};
+void overlayTop() { overlay.obj = canvasObj(root, overlayDraw); }      // after the text, so the hands pass over it
 
-void makeLines(const ClockView& v, Lines& l) {
+void overlayUpdate(const ClockView& v) {
   const Snapshot& s = *v.s;
-  if (s.timeValid) strftime(l.time, sizeof l.time, "%H:%M", &s.t); else snprintf(l.time, sizeof l.time, "--:--");
-  if (s.timeValid) strftime(l.date, sizeof l.date, "%a %d %b", &s.t); else snprintf(l.date, sizeof l.date, "waiting for time");
-  if (s.timeValid) strftime(l.dateShort, sizeof l.dateShort, "%a %d", &s.t); else l.dateShort[0] = 0;
-  l.wx[0] = 0;
-  l.wxShort[0] = 0;
-  l.wxColor = 0x9AA0A6;
-  if (s.timeValid && weatherFresh(s.wx, s.now)) {      // "28°C Partly cloudy", coloured to hint at the weather
-    snprintf(l.wx, sizeof l.wx, "%d" WX_DEG "%c %s", (int)s.wx.temp, s.wx.unit, weatherWords(s.wx.code, s.wx.isDay));
-    snprintf(l.wxShort, sizeof l.wxShort, "%d" WX_DEG "%c", (int)s.wx.temp, s.wx.unit);
-    l.wxColor = weatherColor(s.wx.code, s.wx.isDay);
-  }
+  int h = s.timeValid ? s.t.tm_hour : 10, m = s.timeValid ? s.t.tm_min : 10;
+  float sec = (float)secOf(v);
+  overlay.hour.set(overlay.obj, hourAngle(h, m, sec), 0.4f);
+  overlay.min.set(overlay.obj, minuteAngle(m, sec), 0.9f);
 }
-
-int secOf(const ClockView& v) { return v.s->timeValid ? v.s->t.tm_sec : 0; }
-
-// ---- drawing inside a draw callback
-void dLine(lv_draw_ctx_t* c, Pt a, Pt b, int w, uint32_t rgb) {
-  lv_draw_line_dsc_t d;
-  lv_draw_line_dsc_init(&d);
-  d.color = lv_color_hex(rgb);
-  d.opa = LV_OPA_COVER;
-  d.width = w;
-  d.round_start = 1;
-  d.round_end = 1;
-  lv_point_t p1, p2;
-  p1.x = a.x; p1.y = a.y; p2.x = b.x; p2.y = b.y;
-  lv_draw_line(c, &d, &p1, &p2);
-}
-
-void dDot(lv_draw_ctx_t* c, int cx, int cy, int r, uint32_t rgb) {
-  lv_draw_rect_dsc_t d;
-  lv_draw_rect_dsc_init(&d);
-  d.bg_color = lv_color_hex(rgb);
-  d.bg_opa = LV_OPA_COVER;
-  d.border_width = 0;
-  d.radius = LV_RADIUS_CIRCLE;
-  lv_area_t a;
-  a.x1 = cx - r; a.y1 = cy - r; a.x2 = cx + r; a.y2 = cy + r;
-  lv_draw_rect(c, &d, &a);
-}
-
-void dirtySeg(lv_obj_t* o, Pt a, Pt b, int pad) {
-  lv_area_t r;
-  r.x1 = (a.x < b.x ? a.x : b.x) - pad; r.y1 = (a.y < b.y ? a.y : b.y) - pad;
-  r.x2 = (a.x > b.x ? a.x : b.x) + pad; r.y2 = (a.y > b.y ? a.y : b.y) + pad;
-  lv_obj_invalidate_area(o, &r);
-}
-
-void dirtyDot(lv_obj_t* o, int cx, int cy, int r) {
-  lv_area_t a;
-  a.x1 = cx - r - 1; a.y1 = cy - r - 1; a.x2 = cx + r + 1; a.y2 = cy + r + 1;
-  lv_obj_invalidate_area(o, &a);
-}
-
-// a hand: its angle, and where it was last drawn
-struct Hand {
-  float ang = -1000.f;
-  float len = 0, tail = 0;
-  int   w = 4;
-  uint32_t color = 0xFFFFFF;
-  Pt tip() const { return polar(CX, CY, len, ang); }
-  Pt end() const { return polar(CX, CY, -tail, ang); }
-  void draw(lv_draw_ctx_t* c) const { if (ang > -999.f) dLine(c, end(), tip(), w, color); }
-  // moves the hand and invalidates the old and the new position; returns true if it moved
-  bool set(lv_obj_t* dial, float a, float eps = 0.04f) {
-    if (ang > -999.f && fabsf(a - ang) < eps) return false;
-    if (ang > -999.f) dirtySeg(dial, end(), tip(), w / 2 + 2);
-    ang = a;
-    dirtySeg(dial, end(), tip(), w / 2 + 2);
-    return true;
-  }
-};
 
 // =================================================================== 0: classic
 struct Classic {
@@ -148,7 +66,15 @@ struct Classic {
 
 void classicBuild(const ClockView& v) {
   classic.ring = newRing(root, 114, 5, v.accent, 0x14181C, 60);
-  classic.time = makeText(root, &lv_font_montserrat_48, 0xFFFFFF, 190, -14);
+  if (v.style.style == STYLE_ANALOG) {
+    overlayBuild(v);
+    classic.next = makeText(root, &lv_font_montserrat_14, v.accent, 130, 48);
+    classic.date = makeText(root, &lv_font_montserrat_14, 0x9AA0A6, 110, 28);
+    classic.wx   = makeText(root, &lv_font_montserrat_14, 0x9AA0A6, 130, -38);
+    overlayTop();
+    return;
+  }
+  classic.time = makeText(root, digitFont(v.style.font), 0xFFFFFF, 200, -14);
   classic.date = makeText(root, &lv_font_montserrat_20, 0x9AA0A6, 190, 30);
   classic.next = makeText(root, &lv_font_montserrat_14, v.accent, 170, 64);
   classic.wx   = makeText(root, &lv_font_montserrat_14, 0x9AA0A6, 160, -66);
@@ -157,20 +83,21 @@ void classicBuild(const ClockView& v) {
 void classicUpdate(const ClockView& v) {
   Lines l;
   makeLines(v, l);
-  classic.time.set(l.time);
-  classic.date.set(l.date);
+  if (curStyle.style == STYLE_ANALOG) overlayUpdate(v); else classic.time.set(l.time);
+  classic.date.set(curStyle.style == STYLE_ANALOG ? l.dateShort : l.date);
   int sec = secOf(v);
   if (lv_arc_get_value(classic.ring) != sec) lv_arc_set_value(classic.ring, sec);
   classic.next.color(v.nextColor);
   classic.next.set(v.nextLine);
   classic.wx.color(l.wxColor);
-  classic.wx.set(l.wx);
+  classic.wx.set(curStyle.style == STYLE_ANALOG ? l.wxShort : l.wx);
 }
 
 // =================================================================== 1: analogue, 2: minimal
 struct Dial {
   lv_obj_t*     obj = nullptr;
   bool          minimal = false;
+  uint8_t       marks = MARKS_NUMBERS;
   uint32_t      accent = 0;
   Hand          hour, min, sec;
   SecondTracker st;
@@ -189,6 +116,7 @@ void analogDraw(lv_draw_ctx_t* c) {
       dLine(c, polar(CX, CY, 108, a), polar(CX, CY, 113, a), 1, 0x5A626C);
     }
   }
+  dQuarters(c, CX, CY, 78, dial.marks, dial.marks == MARKS_ROMAN ? &lv_font_montserrat_20 : &lv_font_montserrat_28, 0xE6E8EB);
   dial.hour.draw(c);
   dial.min.draw(c);
   dial.sec.draw(c);
@@ -200,15 +128,17 @@ void minimalDraw(lv_draw_ctx_t* c) {
   for (int i = 0; i < 12; i++) {
     float a = (float)i * 30.f;
     Pt p = polar(CX, CY, 109, a);
+    if (i % 3 == 0 && dial.marks != MARKS_TICKS) continue;      // numbers take the quarter positions
     if (i == 0) dDot(c, p.x, p.y, 4, 0xF2F4F7);
     else if (i % 3 == 0) dDot(c, p.x, p.y, 3, 0xE6E8EB);
     else dDot(c, p.x, p.y, 2, 0x5A626C);
   }
+  dQuarters(c, CX, CY, 106, dial.marks, &lv_font_montserrat_14, 0xE6E8EB);
   dial.hour.draw(c);
   dial.min.draw(c);
   dDot(c, CX, CY, 5, 0xF2F4F7);
   if (dial.orbit > -999.f) {
-    Pt o = polar(CX, CY, 94, dial.orbit);
+    Pt o = polar(CX, CY, 90, dial.orbit);
     dDot(c, o.x, o.y, 5, dial.accent);
   }
 }
@@ -222,16 +152,9 @@ void dialBuild(const ClockView& v, bool minimal) {
   dial = Dial();
   dial.minimal = minimal;
   dial.accent = v.accent;
+  dial.marks = v.style.marks;
   if (!minimal) {
-    // numerals and text go first so the hands pass over them
-    const lv_font_t* nf = &lv_font_montserrat_28;
-    const char* num[4] = {"12", "3", "6", "9"};
-    for (int i = 0; i < 4; i++) {
-      Pt p = polar(CX, CY, 78, (float)i * 90.f);
-      lv_obj_t* l = newLabel(root, nf, 0xE6E8EB);
-      lv_label_set_text(l, num[i]);
-      lv_obj_align(l, LV_ALIGN_CENTER, p.x - CX, p.y - CY);
-    }
+    // text goes first so the hands pass over it
     dial.wx   = makeText(root, &lv_font_montserrat_14, 0x9AA0A6, 130, -38);
     dial.date = makeText(root, &lv_font_montserrat_14, 0x9AA0A6, 110, 28);
     dial.next = makeText(root, &lv_font_montserrat_14, v.accent, 140, 48);
@@ -258,9 +181,9 @@ void dialUpdate(const ClockView& v) {
   } else {
     float a = s.timeValid ? secondAngle(sec) : 0.f;
     if (dial.orbit < -999.f || fabsf(a - dial.orbit) >= 0.3f) {
-      if (dial.orbit > -999.f) { Pt o = polar(CX, CY, 94, dial.orbit); dirtyDot(dial.obj, o.x, o.y, 5); }
+      if (dial.orbit > -999.f) { Pt o = polar(CX, CY, 90, dial.orbit); dirtyDot(dial.obj, o.x, o.y, 5); }
       dial.orbit = a;
-      Pt o = polar(CX, CY, 94, dial.orbit);
+      Pt o = polar(CX, CY, 90, dial.orbit);
       dirtyDot(dial.obj, o.x, o.y, 5);
     }
   }
@@ -309,7 +232,7 @@ void tachoDraw(lv_draw_ctx_t* c) {
     bool red = i > 50;
     if (i % 10 == 0)      dLine(c, polar(CX, CY, 84, a), polar(CX, CY, 99, a), 3, red ? REDLINE : 0xF2F4F7);
     else if (i % 5 == 0)  dLine(c, polar(CX, CY, 90, a), polar(CX, CY, 99, a), 2, red ? REDLINE : 0xB5BBC3);
-    else                  dLine(c, polar(CX, CY, 94, a), polar(CX, CY, 99, a), 1, red ? 0x8A2822 : 0x5A626C);
+    else                  dLine(c, polar(CX, CY, 90, a), polar(CX, CY, 99, a), 1, red ? 0x8A2822 : 0x5A626C);
   }
   tacho.needle.draw(c);
   dDot(c, CX, CY, 10, 0x2A3038);
@@ -386,7 +309,8 @@ struct Roll {
 
 const int CARD_W = 44, CARD_H = 64, CARD_GAP = 6;
 
-int cardTextY() { return (CARD_H - (int)lv_font_get_line_height(&lv_font_montserrat_48)) / 2; }
+const lv_font_t* rollFont = &lv_font_montserrat_48;
+int cardTextY() { return (CARD_H - (int)lv_font_get_line_height(rollFont)) / 2; }
 
 void cardSet(Card& k, char ch, bool animate, uint32_t now) {
   if (ch == k.shown) return;                    // already showing (or rolling towards) this digit
@@ -426,6 +350,7 @@ void cardStep(Card& k, uint32_t now) {
 
 void rollBuild(const ClockView& v) {
   roll = Roll();
+  rollFont = digitFont(v.style.font);
   roll.ring = newRing(root, 114, 4, v.accent, 0x14181C, 60);
   roll.wx   = makeText(root, &lv_font_montserrat_14, 0x9AA0A6, 160, -62);
   const int top = CY - CARD_H / 2;
@@ -443,13 +368,13 @@ void rollBuild(const ClockView& v) {
     lv_obj_set_style_pad_all(k.box, 0, 0);
     lv_obj_clear_flag(k.box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_clear_flag(k.box, LV_OBJ_FLAG_CLICKABLE);
-    k.cur = newLabel(k.box, &lv_font_montserrat_48, 0xFFFFFF);
-    k.nxt = newLabel(k.box, &lv_font_montserrat_48, 0xFFFFFF);
+    k.cur = newLabel(k.box, rollFont, 0xFFFFFF);
+    k.nxt = newLabel(k.box, rollFont, 0xFFFFFF);
     lv_obj_set_width(k.cur, CARD_W); lv_obj_set_width(k.nxt, CARD_W);
     lv_obj_set_pos(k.cur, 0, cardTextY());
     lv_obj_set_pos(k.nxt, 0, cardTextY() + CARD_H);
   }
-  roll.colon = newLabel(root, &lv_font_montserrat_48, v.accent);
+  roll.colon = newLabel(root, rollFont, v.accent);
   lv_label_set_text(roll.colon, ":");
   lv_obj_align(roll.colon, LV_ALIGN_CENTER, 0, -3);
   roll.date = makeText(root, &lv_font_montserrat_20, 0x9AA0A6, 190, 58);
@@ -525,15 +450,23 @@ void photoBuild(const ClockView& v) {
   photo.ring = newRing(root, 116, 3, v.accent, 0x14181C, 60);
   lv_obj_set_style_arc_opa(photo.ring, LV_OPA_TRANSP, LV_PART_MAIN);   // only the moving part, no track
   photo.wx = makeText(root, &lv_font_montserrat_14, 0xFFFFFF, 160, -66);
-  photo.timeShadow = makeText(root, &lv_font_montserrat_48, 0x000000, 190, -12);
-  lv_obj_set_style_text_opa(photo.timeShadow.obj, LV_OPA_60, 0);
-  photo.time = makeText(root, &lv_font_montserrat_48, 0xFFFFFF, 190, -14);
-  photo.dateShadow = makeText(root, &lv_font_montserrat_20, 0x000000, 190, 32);
-  lv_obj_set_style_text_opa(photo.dateShadow.obj, LV_OPA_60, 0);
-  photo.date = makeText(root, &lv_font_montserrat_20, 0xE6E8EB, 190, 30);
-  photo.next = makeText(root, &lv_font_montserrat_14, v.accent, 170, 64);
+  if (v.style.style == STYLE_ANALOG) {
+    overlayBuild(v);
+    photo.date = makeText(root, &lv_font_montserrat_14, 0xE6E8EB, 110, 28);
+    photo.next = makeText(root, &lv_font_montserrat_14, v.accent, 130, 48);
+    overlayTop();
+  } else {
+    const lv_font_t* f = digitFont(v.style.font);
+    photo.timeShadow = makeText(root, f, 0x000000, 200, -12);
+    lv_obj_set_style_text_opa(photo.timeShadow.obj, LV_OPA_60, 0);
+    photo.time = makeText(root, f, 0xFFFFFF, 200, -14);
+    photo.dateShadow = makeText(root, &lv_font_montserrat_20, 0x000000, 190, 32);
+    lv_obj_set_style_text_opa(photo.dateShadow.obj, LV_OPA_60, 0);
+    photo.date = makeText(root, &lv_font_montserrat_20, 0xE6E8EB, 190, 30);
+    photo.next = makeText(root, &lv_font_montserrat_14, v.accent, 170, 64);
+  }
   if (!p.px) {
-    photo.hint = makeText(root, &lv_font_montserrat_14, 0x9AA0A6, 120, 92);
+    photo.hint = makeText(root, &lv_font_montserrat_14, 0x9AA0A6, 120, v.style.style == STYLE_ANALOG ? -38 : 92);
     photo.hint.set("no photo yet");
   }
 }
@@ -550,10 +483,15 @@ void photoUpdate(const ClockView& v) {
   }
   Lines l;
   makeLines(v, l);
-  photo.time.set(l.time);
-  photo.timeShadow.set(l.time);
-  photo.date.set(l.date);
-  photo.dateShadow.set(l.date);
+  if (curStyle.style == STYLE_ANALOG) {
+    overlayUpdate(v);
+    photo.date.set(l.dateShort);
+  } else {
+    photo.time.set(l.time);
+    photo.timeShadow.set(l.time);
+    photo.date.set(l.date);
+    photo.dateShadow.set(l.date);
+  }
   int sec = secOf(v);
   if (lv_arc_get_value(photo.ring) != sec) lv_arc_set_value(photo.ring, sec);
   photo.next.color(v.nextColor);
@@ -569,7 +507,7 @@ struct FaceOps {
 void analogBuild(const ClockView& v) { dialBuild(v, false); }
 void minimalBuild(const ClockView& v) { dialBuild(v, true); }
 
-const FaceOps FACES[FACE_COUNT] = {
+const FaceOps FACES[] = {
   {classicBuild, classicUpdate},    // FACE_CLASSIC
   {analogBuild,  dialUpdate},       // FACE_ANALOG
   {minimalBuild, dialUpdate},       // FACE_MINIMAL
@@ -577,11 +515,12 @@ const FaceOps FACES[FACE_COUNT] = {
   {rollBuild,    rollUpdate},       // FACE_ROLL
   {photoBuild,   photoUpdate},      // FACE_PHOTO
 };
+static_assert(FACE_PHOTO == 5 && FACE_SOLAR == 6, "faces from Solar on are drawn by faces_extra");
 
 void clearRoot() {
   lv_obj_clean(root);
   lv_obj_set_style_bg_opa(root, LV_OPA_TRANSP, 0);
-  classic = Classic(); dial = Dial(); tacho = Tacho(); roll = Roll(); photo = Photo();
+  classic = Classic(); dial = Dial(); tacho = Tacho(); roll = Roll(); photo = Photo(); overlay = Overlay();
 }
 
 }   // namespace
@@ -606,13 +545,14 @@ void clockRefresh(const ClockView& v) {
   if (!root) return;
   uint8_t f = faceClamp(v.face);
   for (int pass = 0; pass < 2; pass++) {             // the second pass only happens when a face asks for a rebuild
-    if ((int)f != curFace || v.accent != curAccent) {
+    if ((int)f != curFace || v.accent != curAccent || faceStylePack(v.style) != faceStylePack(curStyle)) {
       clearRoot();
       curFace = f;
       curAccent = v.accent;
-      FACES[f].build(v);
+      curStyle = v.style;
+      if (f < FACE_SOLAR) FACES[f].build(v); else extraBuild(f, root, v);
     }
-    FACES[f].update(v);
+    if (f < FACE_SOLAR) FACES[f].update(v); else extraUpdate(f, v);
     if (curFace != -1) break;
   }
   if (curFace != FACE_PHOTO) photoSeen(photoCurrent().ver);

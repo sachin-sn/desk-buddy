@@ -14,6 +14,26 @@ Built for **macOS**. The buddy shows up as a normal Bluetooth keyboard (so short
 
 > **Status: read this first.** The firmware compiles with the ESP32-S3 toolchain and all the logic that can be tested without hardware is tested, but **it has not been run on a real board yet**. See [What has and has not been verified](#what-has-and-has-not-been-verified). The first-boot checklist is milestone M0 in [docs/BACKLOG.md](docs/BACKLOG.md).
 
+## Clock faces
+
+Pick one in the web editor under **Settings -> Clock face**, then customise it. Each face keeps its own choices.
+
+| Face | Clock | What you can change | How it tells the time |
+|---|---|---|---|
+| Classic, Photo | analog or digital | hour marks (analog) or font (digital) | hands or digits, with a seconds ring |
+| Analogue, Minimal | analog | hour marks | hands |
+| Tacho | analog | - | needle for seconds, digits for the time |
+| Roll | digital | font | rolling digits |
+| Village | analog or digital | hour marks or font | clock tower; the sun crosses left to right 6-18, the moon 18-6 |
+| Solar system | analog | hour marks | Earth = hour, Venus = minute, Mercury = second |
+| Earth, Moon, Mars, Jupiter, Saturn | analog | hour marks | big moon = hour, smaller = minute, coloured dot = second |
+| Cat | analog | hour marks | paw = hour, yarn ball (and eyes) = minute |
+| Owl | analog | hour marks | left eye = hour, right eye = minute |
+| Dog, Monkey | analog | hour marks | short leg or arm = hour, long = minute, tail swings each second |
+
+Hour marks: numbers, Roman or ticks. Fonts: Classic, Stencil, Bubble, Handwritten, Pixel.
+Updating needs both `pio run -t upload` and `pio run -t uploadfs`.
+
 ## What you need
 
 - The CrowPanel 1.28" ESP32-S3 display and a **USB-C data cable** (some cables only charge)
@@ -181,7 +201,8 @@ src/            firmware (C++, Arduino framework)
   ui.cpp          modes, input, alerts, LEDs     (core 1, never blocks)
   net.cpp web.cpp WiFi, setup portal, web API    (core 0)
   calendar.cpp helper_client.cpp hid.cpp         calendar fetch, Mac helper client, BLE keyboard
-  faces.cpp       the six clock faces            faceids.h facegeom.h photo.h (pure)   photostore.cpp  the saved photo
+  faces*.cpp      the clock faces (17)           faceids.h facestyle.h facegeom.h scene.h photo.h (pure)   photostore.cpp  the saved photo
+  fonts/          digit fonts for the digital faces (OFL, see fonts/LICENSES.md)
 data/www/       web editor (plain HTML/JS/CSS, served from flash)
 helper/         Mac helper (Node, no dependencies) + LaunchAgent installer
 google/         Apps Script calendar proxy

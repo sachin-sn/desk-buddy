@@ -10,4 +10,6 @@
 extern "C"
 #endif
 uint32_t millis();
+#ifdef __cplusplus
 class String {};     // photostore.h mentions it in signatures the renderer never calls
+#endif

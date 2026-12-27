@@ -1,4 +1,5 @@
 // Renders every clock face with the real LVGL into PPM files (see Makefile).
+#include <string.h>
 #include <string>
 #include "faceids.h"
 #include "photostore.h"
@@ -47,12 +48,15 @@ struct Opt {
   int dim = PHOTO_DIM_DEFAULT;
   const char* next = "Standup  in 12m";
   uint32_t nextColor = 0xFFB020;
+  int style = -1;                    // a packed FaceStyle, or -1 for the face's default
 };
 
 static ClockView view(const Snapshot& sn, int face, const Opt& o) {
   ClockView v;
   v.s = &sn; v.nextLine = o.next; v.nextColor = o.nextColor; v.nowMs = fakeMs;
-  v.face = (uint8_t)face; v.accent = o.accent; v.photoDim = (uint8_t)o.dim;
+  v.face = (uint8_t)face;
+  v.style = o.style < 0 ? faceStyleDefault(face) : faceStyleUnpack(face, (uint8_t)o.style);
+  v.accent = o.accent; v.photoDim = (uint8_t)o.dim;
   return v;
 }
 
@@ -87,6 +91,30 @@ int main(int argc, char** argv) {
   shot(out, "tacho", FACE_TACHO, a, 450);            // 450 ms into the entry rev, so the needle is up
   shot(out, "roll", FACE_ROLL, a);
   shot(out, "photo", FACE_PHOTO, a);
+
+  const char* more[] = {"solar", "earth", "moon", "mars", "jupiter", "saturn", "village", "cat", "owl", "dog", "monkey"};
+  for (int i = 0; i < 11; i++) shot(out, more[i], FACE_SOLAR + i, a);
+
+  // every digit font and every kind of hour mark
+  for (int f = 0; f < FONT_COUNT; f++) {
+    Opt o; FaceStyle s = {STYLE_DIGITAL, MARKS_NUMBERS, (uint8_t)f}; o.style = faceStylePack(s);
+    for (int face : {(int)FACE_CLASSIC, (int)FACE_ROLL, (int)FACE_VILLAGE, (int)FACE_PHOTO}) {
+      char n[48]; snprintf(n, sizeof n, "font_%s_%s", faceKey(face), fontKey(f));
+      shot(out, n, face, snapAt(20, 48, 36), 0, o);
+    }
+  }
+  for (int m = 0; m < MARKS_COUNT; m++) {
+    Opt o; FaceStyle s = {STYLE_ANALOG, (uint8_t)m, FONT_CLASSIC}; o.style = faceStylePack(s);
+    for (int face = 0; face < FACE_COUNT; face++) {
+      if (!faceHasMarks(face)) continue;
+      char n[48]; snprintf(n, sizeof n, "marks_%s_%s", faceKey(face), marksKey(m));
+      shot(out, n, face, a, 0, o);
+    }
+  }
+  for (int h : {6, 12, 17, 19, 0, 4}) {
+    char n[32]; snprintf(n, sizeof n, "village_%02d", h);
+    shot(out, n, FACE_VILLAGE, snapAt(h, h == 6 ? 20 : 0, 0));
+  }
 
   // other situations
   Snapshot b = snapAt(3, 15, 0, false);
@@ -137,6 +165,35 @@ int main(int argc, char** argv) {
     settle();
     dump(out + "/lv_roll_done.ppm");
   }
+  // Partial redraws: let every face run across a minute change, then compare with a full redraw. A difference
+  // means something moved without its old or new place being invalidated (a smear on the real screen).
+  int smears = 0;
+  for (int face = 0; face < FACE_COUNT; face++) {
+    for (int mode = 0; mode < STYLE_COUNT; mode++) {
+      if (!faceHasStyle(face, mode)) continue;
+      Opt o; FaceStyle s = faceStyleDefault(face); s.style = mode; o.style = faceStylePack(s);
+      Snapshot t = snapAt(10, 59, 50);
+      fakeMs += 5000; clockEnter(fakeMs);
+      clockRefresh(view(t, face, o));
+      lv_scr_load(screenFor(MODE_CLOCK)); lv_obj_invalidate(lv_scr_act()); settle();
+      for (int step = 0; step < 20 * 30; step++) {        // 20 seconds at 30 frames a second
+        int sec = 50 + step / 30;
+        t = snapAt(sec < 60 ? 10 : 11, sec < 60 ? 59 : 0, sec % 60);
+        fakeMs += 33;
+        clockRefresh(view(t, face, o));
+        lv_timer_handler();
+      }
+      lv_refr_now(NULL);
+      static lv_color_t partial[240 * 240];
+      memcpy(partial, fb, sizeof fb);
+      lv_obj_invalidate(lv_scr_act()); lv_refr_now(NULL);
+      int bad = 0;
+      for (int i = 0; i < 240 * 240; i++) bad += partial[i].full != fb[i].full;
+      if (bad) { printf("SMEAR %s (%s): %d pixels differ\n", faceKey(face), styleKey(mode), bad); smears++; }
+    }
+  }
+  printf("partial redraw check: %d faces with smears\n", smears);
+
   // face changes: each build and teardown, many times, to catch leaks and crashes
   for (int i = 0; i < 60; i++) { fakeMs += 100; clockRefresh(view(a, i % FACE_COUNT, Opt())); settle(); }
   printf("rendered\n");
