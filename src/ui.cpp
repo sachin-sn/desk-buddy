@@ -5,6 +5,7 @@
 #include <Adafruit_NeoPixel.h>
 #include <esp_heap_caps.h>
 #include <time.h>
+#include <sys/time.h>
 #include "agenda.h"
 #include "buddy.h"
 #include "countdown.h"
@@ -37,6 +38,7 @@ static bool      customTimer = false;            // duration was changed with th
 static Countdown cd;
 static AlertTracker tracker;
 static uint32_t  dizzyUntil = 0;
+static timeset::Editor timeEdit;
 static Snapshot  snap;
 static uint32_t  lastActivity = 0, toastUntil = 0, brightSaveAt = 0, alertUntil = 0;
 static uint8_t   alertKind = ALERT_NONE;
@@ -177,7 +179,37 @@ static void openSettings() {
 }
 
 static void closeSettings() {
-  gotoMode(returnMode == MODE_SETTINGS || returnMode == MODE_ALERT ? (uint8_t)MODE_BUDDY : returnMode);
+  gotoMode(returnMode == MODE_SETTINGS || returnMode == MODE_SETTIME || returnMode == MODE_ALERT ? (uint8_t)MODE_BUDDY : returnMode);
+}
+
+// ------------------------------------------------------------------ set the time by hand (no internet)
+static void openSetTime() {
+  time_t t = time(nullptr);
+  tm now;
+  localtime_r(&t, &now);
+  if (t > 1735689600) timeEdit.start(now.tm_hour, now.tm_min, now.tm_mday, now.tm_mon + 1, now.tm_year + 1900);
+  else {                                              // no time yet: start from the day the firmware was built
+    static const char m[] = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    char mon[4] = {__DATE__[0], __DATE__[1], __DATE__[2], 0};
+    timeEdit.start(12, 0, atoi(__DATE__ + 4), (int)(strstr(m, mon) - m) / 3 + 1, atoi(__DATE__ + 7));
+  }
+  gotoMode(MODE_SETTIME);
+  setTimeShow(timeEdit);
+}
+
+static void saveSetTime() {
+  timeval tv = { timeset::toEpoch(timeEdit.year, timeEdit.month, timeEdit.day, timeEdit.hour, timeEdit.minute, 0), 0 };
+  settimeofday(&tv, nullptr);                         // the internet time replaces it once WiFi is back
+  closeSettings();
+  toast("Time set");
+}
+
+static void setTimeInput(const InputEvent& ev) {
+  if (ev.type == IN_ENC_CW || ev.type == IN_ENC_CCW) timeEdit.turn(ev.type == IN_ENC_CW ? +1 : -1);
+  else if (ev.type == IN_BTN_SHORT || ev.type == IN_TAP) { if (timeEdit.next()) { saveSetTime(); return; } }
+  else if (ev.type == IN_BTN_LONG || ev.type == IN_LONG_TOUCH) { closeSettings(); return; }
+  else return;
+  setTimeShow(timeEdit);
 }
 
 // ------------------------------------------------------------------ alerts
@@ -197,6 +229,7 @@ static void dismissAlert() {
   alertKind = ALERT_NONE;
   alertUntil = 0;
   gotoMode(returnMode == MODE_ALERT || returnMode == MODE_SETTINGS ? (uint8_t)MODE_BUDDY : returnMode);
+  if (mode == MODE_SETTIME) setTimeShow(timeEdit);
 }
 
 static void timerFinished(bool whileAway) {
@@ -302,7 +335,7 @@ static void refresh(uint32_t now) {
   updateLeds(now, nowMs);
 
   // first boot: nothing else is useful until WiFi is set up, so keep the setup instructions on screen
-  if (snap.net.apMode && snap.net.setupNeeded && mode != MODE_SETTINGS && mode != MODE_ALERT) {
+  if (snap.net.apMode && snap.net.setupNeeded && mode != MODE_SETTINGS && mode != MODE_SETTIME && mode != MODE_ALERT) {
     returnMode = MODE_BUDDY;
     gotoMode(MODE_SETTINGS);
   }
@@ -311,7 +344,7 @@ static void refresh(uint32_t now) {
   uint32_t idle = now - lastActivity;
   if (mode == MODE_CLOCK && gCfg.clockSecs > 0 && idle > (uint32_t)gCfg.clockSecs * 1000) gotoMode(MODE_BUDDY);
   else if ((mode == MODE_SHORTCUTS || mode == MODE_TIMER || mode == MODE_AGENDA || mode == MODE_WEATHER) && idle > PAGE_IDLE_MS) gotoMode(MODE_BUDDY);
-  else if (mode == MODE_SETTINGS && idle > SETTINGS_IDLE_MS) closeSettings();
+  else if ((mode == MODE_SETTINGS || mode == MODE_SETTIME) && idle > SETTINGS_IDLE_MS) closeSettings();
 
   if (mode != MODE_CLOCK) clockPhotoSync();         // the clock itself runs at 30 fps from uiTask
 
@@ -419,7 +452,7 @@ static void handleMsg(const UiMsg& m) {
     case UI_NOTE:
       // A Mac notification: quiet at night, never over the settings screen, and a newer one replaces an older one.
       // Meetings and timers outrank it (raiseAlert keeps the more important alert).
-      if (sleeping() || mode == MODE_SETTINGS) break;
+      if (sleeping() || mode == MODE_SETTINGS || mode == MODE_SETTIME) break;
       if (alertKind == ALERT_NOTE) alertKind = ALERT_NONE;
       raiseAlert(ALERT_NOTE, m.text, m.text2, 0x3B3FA8, NOTE_ALERT_MS);
       break;
@@ -479,9 +512,12 @@ static void onInput(const InputEvent& ev) {
   if (mode == MODE_SETTINGS) {
     if (ev.type == IN_ENC_CW) adjustBrightness(+1);
     else if (ev.type == IN_ENC_CCW) adjustBrightness(-1);
-    else if (ev.type == IN_BTN_SHORT || ev.type == IN_BTN_LONG || ev.type == IN_TAP) closeSettings();
+    else if (ev.type == IN_BTN_LONG || ev.type == IN_LONG_TOUCH) openSetTime();     // hold again to set the time
+    else if (ev.type == IN_BTN_SHORT || ev.type == IN_TAP) closeSettings();
     return;
   }
+
+  if (mode == MODE_SETTIME) { setTimeInput(ev); return; }
 
   // swipe left/right moves around the carousel from every screen
   if (ev.type == IN_SWIPE_L) { navigate(+1); return; }

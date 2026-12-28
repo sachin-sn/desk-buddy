@@ -6,11 +6,12 @@
 #include "countdown.h"
 #include "agenda.h"
 #include "facestyle.h"
+#include "timeset.h"
 
 enum Mode : uint8_t {
   MODE_BUDDY = 0, MODE_CLOCK, MODE_SHORTCUTS, MODE_TIMER, MODE_AGENDA, MODE_WEATHER,   // swipe carousel, in this order
   MODE_CAROUSEL_COUNT,
-  MODE_ALERT = 50, MODE_SETTINGS = 51
+  MODE_ALERT = 50, MODE_SETTINGS = 51, MODE_SETTIME = 52
 };
 
 // Everything a screen needs for one refresh, copied once per tick.
@@ -59,6 +60,8 @@ void agendaRefresh(const Snapshot& s);
 void weatherRefresh(const Snapshot& s);
 
 void alertShow(const char* line1, const char* line2, uint32_t bgColor);
+
+void setTimeShow(const timeset::Editor& e);
 
 void settingsRefresh(const Snapshot& s, uint8_t bright, bool sleeping);
 

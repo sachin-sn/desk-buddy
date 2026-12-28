@@ -9,6 +9,7 @@ void netTask(void* arg);
 void netPostLayout();                                   // re-read the layout from NVS and hand it to the UI
 void netPostToast(const char* text, bool error = false);
 void netPostNote(const char* app, const char* title);      // a Mac notification to show on the buddy (already cleaned)
+void netApplyZone();         // apply the saved time zone (works offline)
 void netApplyTime();                                    // (re)configure timezone + NTP
 void netRequestReboot();                                // reboot shortly, after the HTTP reply is sent
 void netRequestCalendar();                              // fetch the calendar at the next opportunity
