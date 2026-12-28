@@ -8,6 +8,7 @@
 #include <BLEDevice.h>
 #include <esp_gap_ble_api.h>
 #include "bleproto.h"
+#include "cts.h"
 #include "webble.h"
 
 // keycombo.h uses its own copy of the library's key numbers so it can be tested on a PC.
@@ -29,10 +30,12 @@ class BuddyKeyboard : public BleKeyboard {
   void onStarted(BLEServer* s) override { webbleAttach(s); }
   void onConnect(BLEServer* s, esp_ble_gatts_cb_param_t* p) override {
     webbleConnected(p->connect.conn_id);
+    ctsConnected(p->connect.conn_id, p->connect.remote_bda, p->connect.ble_addr_type);
     if (webblePeerCount() < blep::Peers::MAX) s->startAdvertising();
   }
   void onDisconnect(BLEServer* s, esp_ble_gatts_cb_param_t* p) override {
     webbleDisconnected(p->disconnect.conn_id);
+    ctsDisconnected(p->disconnect.conn_id);
     if (webblePeerCount() > 0) BleKeyboard::onConnect(s);
   }
   using BleKeyboard::onConnect;
@@ -79,6 +82,7 @@ void hidBegin() {
   kb = new BuddyKeyboard("CrowPanel Buddy", "Elecrow", 100);
   kb->begin();
   hidSecurity();
+  ctsBegin();
   BLEDevice::setCustomGapHandler(hidGapEvent);
 }
 

@@ -36,6 +36,7 @@ void setup() {
        (unsigned)(ESP.getFreeHeap() / 1024), (unsigned)(ESP.getFreePsram() / 1024));
   if (!LittleFS.begin(true)) logEvent("storage: the web-editor files could not be mounted (run: pio run -t uploadfs)");   // true = format on first use
   settingsLoad();
+  netApplyZone();
 
   qToUi  = xQueueCreate(6, sizeof(UiMsg));
   qToNet = xQueueCreate(16, sizeof(NetCmd));

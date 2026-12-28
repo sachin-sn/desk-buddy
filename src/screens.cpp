@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
-static lv_obj_t *scrBuddy, *scrClock, *scrShort, *scrTimer, *scrAgenda, *scrWeather, *scrAlert, *scrSettings;
+static lv_obj_t *scrBuddy, *scrClock, *scrShort, *scrTimer, *scrAgenda, *scrWeather, *scrAlert, *scrSettings, *scrSetTime;
 
 // ------------------------------------------------------------------ helpers
 static lv_obj_t* newScreen(uint32_t bg = 0x000000) {
@@ -448,6 +448,40 @@ void settingsRefresh(const Snapshot& s, uint8_t bright, bool sleeping) {
   lv_obj_center(lblSet);
 }
 
+// ------------------------------------------------------------------ set the time with the knob
+static lv_obj_t *lblStName, *lblStValue, *lblStFull, *lblStHint;
+
+static void buildSetTime() {
+  scrSetTime = newScreen();
+  lblStName = newLabel(scrSetTime, &lv_font_montserrat_20, 0x9AA0A6);
+  lv_obj_align(lblStName, LV_ALIGN_CENTER, 0, -66);
+  lblStValue = newLabel(scrSetTime, &lv_font_montserrat_48, 0x00D1FF);
+  lv_obj_align(lblStValue, LV_ALIGN_CENTER, 0, -18);
+  lblStFull = newLabel(scrSetTime, &lv_font_montserrat_20, 0xFFFFFF);
+  lv_obj_align(lblStFull, LV_ALIGN_CENTER, 0, 34);
+  lblStHint = newLabel(scrSetTime, &lv_font_montserrat_14, 0x666B73);
+  lv_obj_align(lblStHint, LV_ALIGN_CENTER, 0, 74);
+}
+
+void setTimeShow(const timeset::Editor& e) {
+  static const char* const names[timeset::FIELDS] = {"HOUR", "MINUTE", "DAY", "MONTH", "YEAR"};
+  static const char* const months[12] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  lv_label_set_text(lblStName, names[e.field]);
+  lv_obj_align(lblStName, LV_ALIGN_CENTER, 0, -66);
+  char v[8];
+  if (e.field == timeset::MONTH) snprintf(v, sizeof v, "%s", months[e.month - 1]);
+  else if (e.field == timeset::YEAR) snprintf(v, sizeof v, "%d", e.year);
+  else snprintf(v, sizeof v, "%02d", e.field == timeset::HOUR ? e.hour : e.field == timeset::MINUTE ? e.minute : e.day);
+  lv_label_set_text(lblStValue, v);
+  lv_obj_align(lblStValue, LV_ALIGN_CENTER, 0, -18);
+  char full[32];
+  snprintf(full, sizeof full, "%02d:%02d\n%d %s %d", e.hour, e.minute, e.day, months[e.month - 1], e.year);
+  lv_label_set_text(lblStFull, full);
+  lv_obj_align(lblStFull, LV_ALIGN_CENTER, 0, 34);
+  lv_label_set_text(lblStHint, e.field == timeset::YEAR ? "press: save\nhold: cancel" : "press: next\nhold: cancel");
+  lv_obj_align(lblStHint, LV_ALIGN_CENTER, 0, 78);
+}
+
 // ------------------------------------------------------------------ toast (top layer, shows over LVGL screens)
 static lv_obj_t* lblToast;
 
@@ -480,6 +514,7 @@ void screensBuild() {
   buildWeather();
   buildAlert();
   buildSettings();
+  buildSetTime();
   buildToast();
 }
 
@@ -492,6 +527,7 @@ lv_obj_t* screenFor(uint8_t mode) {
     case MODE_WEATHER:   return scrWeather;
     case MODE_ALERT:     return scrAlert;
     case MODE_SETTINGS:  return scrSettings;
+    case MODE_SETTIME:   return scrSetTime;
     default:             return scrBuddy;
   }
 }

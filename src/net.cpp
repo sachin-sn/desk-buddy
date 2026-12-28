@@ -1,4 +1,5 @@
 #include "net.h"
+#include "cts.h"
 #include "photostore.h"
 #include "power.h"
 #include <WiFi.h>
@@ -67,6 +68,12 @@ void netPostNote(const char* app, const char* title) {
   strlcpy(m.text, title, sizeof(m.text));
   strlcpy(m.text2, app, sizeof(m.text2));
   xQueueSend(qToUi, &m, 0);                    // queue full: this one is dropped, the next gets through
+}
+
+// The zone must be set even without WiFi, or a time set by hand or over Bluetooth shows as UTC.
+void netApplyZone() {
+  setenv("TZ", gCfg.tz.c_str(), 1);
+  tzset();
 }
 
 void netApplyTime() {
@@ -426,6 +433,7 @@ void netTask(void*) {
     NetCmd c;
     while (xQueueReceive(qToNet, &c, 0) == pdTRUE) handleCmd(c);
     webbleLoop();
+    ctsLoop();
 
     uint32_t now = millis();
     if (now - tStatus > 1000) {
@@ -435,7 +443,7 @@ void netTask(void*) {
       if (!conn && wasConn) logEvent("wifi: connection to the router was lost");
       wasConn = conn;
       bool timeNow = time(nullptr) > 1735689600;
-      if (timeNow && !wasTime) logEvent("clock: synced from the internet");
+      if (timeNow && !wasTime) logEvent("clock: the time is set");
       wasTime = timeNow;
       wifiRoam(now);
       pollCalendar(now);

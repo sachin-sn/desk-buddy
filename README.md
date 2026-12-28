@@ -179,6 +179,16 @@ iPhone browsers have no Web Bluetooth. The phone remote needs the Bluetooth keyb
 
 **Not yet tried on hardware.** Check in this order: the Mac still connects and types with the phone connected; it still does after the phone disconnects; connecting works in either order; a shortcut that types text does not reach the phone; free memory in the Logs tab with WiFi, Mac and phone all on.
 
+## Setting the clock without internet
+
+With WiFi the buddy gets the time from the internet. Without it (for example next to an office laptop, over Bluetooth only) there are three ways:
+
+- **Knob:** long-press the knob (settings), then long-press again. Turn to change, press to move on: hour, minute, day, month, year. Hold to cancel.
+- **Computer (experimental):** while the buddy has no time, it asks the connected computer for it over the standard Bluetooth Current Time Service, a few seconds after connecting. **Not known whether macOS offers this.** The Logs tab, or the serial monitor, says what happened.
+- **Phone remote:** connecting it sets the time if the buddy has none.
+
+The time is kept while the buddy has power. The time zone is the one saved in the web editor (India by default).
+
 ## Using it
 
 | Screen | Get there | Touch | Knob |
